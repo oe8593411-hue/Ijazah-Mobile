@@ -186,3 +186,25 @@ test("oversized provisional transcript is hidden without committing a guess", ()
   assert.equal(event.view.cursor, 0);
   assert.deepEqual(event.view.states, [undefined]);
 });
+
+
+test("malformed heard tokens are rejected without advancing the Quran cursor", () => {
+  const result = alignFrom(["الحمد", "لله"], 0, ["الحمد", null]);
+  assert.equal(result.cursor, 0);
+  assert.deepEqual(result.cells, []);
+});
+
+test("oversized final ASR transcripts are skipped before normalization", () => {
+  const track = emptyTrack(1);
+  const result = readFinal(["الحمد"], track, ["الحمد".repeat(2000)]);
+  assert.equal(result.cursor, 0);
+  assert.deepEqual(result.states, [undefined]);
+});
+
+test("final ASR alternative processing is capped", () => {
+  const track = emptyTrack(1);
+  const alternatives = ["x", "x", "x", "x", "x", "الحمد"];
+  const result = readFinal(["الحمد"], track, alternatives);
+  assert.equal(result.cursor, 0);
+  assert.deepEqual(result.states, [undefined]);
+});
