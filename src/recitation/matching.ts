@@ -57,6 +57,17 @@ export const MISS_COST = 0.2;  // a verified word that was not heard
 export const EXTRA_COST = 0.8; // a heard word that is not in the verified text
 export const JOIN_COST = 0.3;  // two heard words for one verified word, or one heard word for two
 
+// Bounds on what the recognizer may hand the matcher. An oversized input fails closed: nothing is marked and the
+// cursor does not move. A final result can hold several ayahs read without a pause, so the word bound is generous;
+// the character bounds stop one huge token from making the matrix or the edit distance expensive.
+const MAX_HEARD_WORDS = 600;
+const MAX_HEARD_TOKEN_CHARS = 128;
+const MAX_HEARD_TOTAL_CHARS = 4096;
+// Unfinished results shown as an overlay are bounded separately: past the bound, the overlay is hidden.
+const MAX_PENDING_RESULTS = 24;
+const MAX_PENDING_ALTERNATIVES = 5;
+const MAX_PENDING_TEXT_CHARS = 512;
+
 // 0.1 or less: ok. Up to 0.5: unsure (the recognizer may be at fault). Otherwise (0.7): a different word.
 // It must cost less than a skipped word plus an extra word, or a wrong word would be read as a skip.
 export function wordCost(expected: string, heard: string) {
@@ -81,7 +92,15 @@ export function emptyTrack(n: number): Track {
 // and it may ignore heard words. Returns the cells of the verified words it covers, and the new cursor.
 // The first `optional` verified words (the basmala at the start of a surah) cost nothing when they are skipped
 // before anything is heard: a reader who does not say the basmala is not marked for it.
-export function alignFrom(expected: string[], from: number, heard: string[], optional = 0) {
+export function alignFrom(expected: string[], requested: number, heard: string[], optional = 0) {
+  // A stale or corrupt cursor must not reach past the verified text, and an oversized transcript must not
+  // allocate a large matrix: both fail closed, so nothing is marked and the cursor does not move.
+  const from = Math.max(0, Math.min(Number.isFinite(requested) ? Math.floor(requested) : 0, expected.length));
+  if (from >= expected.length) return { cursor: expected.length, cells: [] as (Cell | undefined)[], cost: heard.length * EXTRA_COST };
+  if (heard.length > MAX_HEARD_WORDS || heard.some(word => word.length > MAX_HEARD_TOKEN_CHARS)
+    || heard.reduce((total, word) => total + word.length, 0) > MAX_HEARD_TOTAL_CHARS) {
+    return { cursor: from, cells: [] as (Cell | undefined)[], cost: heard.length * EXTRA_COST };
+  }
   const W = Math.min(expected.length - from, 90);
   const m = heard.length;
   const INF = 1e9;
@@ -163,13 +182,22 @@ export function readFinal(expected: string[], track: Track, alts: string[], opti
 
 // The words still changing: each of the newest results keeps the guess that fits the session best.
 export function pendingWords(expected: string[], speech: Speech, optional = 0) {
-  const pending = speech.results.slice(speech.done);
+  // Unfinished results beyond the bound show no overlay: an empty overlay marks nothing.
+  if (!Array.isArray(speech.results) || !Number.isFinite(speech.done)) return [];
+  const done = Math.max(0, Math.min(Math.floor(speech.done), speech.results.length));
+  const pending = speech.results.slice(done);
+  if (pending.length > MAX_PENDING_RESULTS || pending.some(result => !Array.isArray(result.alts))) return [];
   const choice = pending.map(() => 0);
-  const wordsOf = (k: number, c: number) => normalizeArabic(pending[k].alts[c] ?? "").split(" ").filter(Boolean);
+  const wordsOf = (k: number, c: number) => {
+    const transcript = pending[k].alts[c];
+    return typeof transcript === "string" && transcript.length <= MAX_PENDING_TEXT_CHARS
+      ? normalizeArabic(transcript).split(" ").filter(Boolean)
+      : [];
+  };
   const joint = () => pending.flatMap((_, k) => wordsOf(k, choice[k]));
   let best = alignFrom(expected, speech.from, joint(), optional).cost;
   for (let k = Math.max(0, pending.length - 3); k < pending.length; k++) {
-    for (let c = 1; c < pending[k].alts.length; c++) {
+    for (let c = 1; c < Math.min(pending[k].alts.length, MAX_PENDING_ALTERNATIVES); c++) {
       const keep = choice[k];
       choice[k] = c;
       const cost = alignFrom(expected, speech.from, joint(), optional).cost;
@@ -181,11 +209,14 @@ export function pendingWords(expected: string[], speech: Speech, optional = 0) {
 
 // Writes an alignment onto the track, from the word where it starts.
 export function applyAlignment(track: Track, from: number, r: { cursor: number; cells: (Cell | undefined)[] }): Track {
-  const next: Track = { text: track.text, cursor: r.cursor, states: track.states.slice(), heardAt: track.heardAt.slice() };
-  r.cells.forEach((c, k) => {
+  // A stale or corrupt cursor is clamped, so every write lands inside the verified words.
+  const start = Math.max(0, Math.min(Number.isFinite(from) ? Math.floor(from) : 0, track.states.length));
+  const cursor = Math.max(start, Math.min(Number.isFinite(r.cursor) ? Math.floor(r.cursor) : start, track.states.length));
+  const next: Track = { text: track.text, cursor, states: track.states.slice(), heardAt: track.heardAt.slice() };
+  r.cells.slice(0, cursor - start).forEach((c, k) => {
     if (!c) return;
-    next.states[from + k] = c.state;
-    next.heardAt[from + k] = c.state === "bad" ? c.heard : undefined;
+    next.states[start + k] = c.state;
+    next.heardAt[start + k] = c.state === "bad" ? c.heard : undefined;
   });
   return next;
 }
