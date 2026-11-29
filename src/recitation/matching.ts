@@ -108,12 +108,13 @@ export function alignFrom(expected: string[], from: number, heard: string[]) {
   if (start >= expected.length) {
     return { cursor: expected.length, cells: [] as (Cell | undefined)[], cost: heard.length * EXTRA_COST };
   }
-  if (heard.length > MAX_HEARD_WORDS ||
-      heard.some(word => word.length > MAX_HEARD_TOKEN_CHARS) ||
+  if (!Array.isArray(heard) ||
+      heard.length > MAX_HEARD_WORDS ||
+      heard.some(word => typeof word !== "string" || word.length > MAX_HEARD_TOKEN_CHARS) ||
       heard.reduce((total, word) => total + word.length, 0) > MAX_HEARD_TOTAL_CHARS) {
-    // Reject excessive token count/size before DP allocation or edit-distance work.
+    // Reject malformed or excessive token count/size before DP allocation or edit-distance work.
     // Fail closed: no word is marked and the committed cursor does not advance.
-    return { cursor: start, cells: [] as (Cell | undefined)[], cost: heard.length * EXTRA_COST };
+    return { cursor: start, cells: [] as (Cell | undefined)[], cost: 1e9 };
   }
   const W = Math.min(expected.length - start, 90);
   const m = heard.length;
@@ -183,10 +184,17 @@ export function startSpeech(track: Track): Speech {
 }
 
 // Reads one final result into the track, with the guess that fits it best from where the reading stands.
+const MAX_FINAL_ALTERNATIVES = 5;
+const MAX_FINAL_TEXT_CHARS = 4096;
+
 export function readFinal(expected: string[], track: Track, alts: string[], confidences: (number | undefined)[] = []): Track {
+  if (!Array.isArray(alts) || !Array.isArray(confidences)) return track;
   let best: { r: ReturnType<typeof alignFrom>; confidence: number; } | null = null;
-  for (let i = 0; i < alts.length; i++) {
-    const words = normalizeArabic(alts[i]).split(" ").filter(Boolean);
+  for (let i = 0; i < Math.min(alts.length, MAX_FINAL_ALTERNATIVES); i++) {
+    const transcript = alts[i];
+    // Bound transcript normalization/splitting and the alternative loop before alignment.
+    if (typeof transcript !== "string" || transcript.length > MAX_FINAL_TEXT_CHARS) continue;
+    const words = normalizeArabic(transcript).split(" ").filter(Boolean);
     if (!words.length) continue;
     const r = alignFrom(expected, track.cursor, words);
     const rawConfidence = confidences[i];
