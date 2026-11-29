@@ -108,13 +108,16 @@ export function alignFrom(expected: string[], from: number, heard: string[]) {
   if (start >= expected.length) {
     return { cursor: expected.length, cells: [] as (Cell | undefined)[], cost: heard.length * EXTRA_COST };
   }
-  if (!Array.isArray(heard) ||
-      heard.length > MAX_HEARD_WORDS ||
-      heard.some(word => typeof word !== "string" || word.length > MAX_HEARD_TOKEN_CHARS) ||
-      heard.reduce((total, word) => total + word.length, 0) > MAX_HEARD_TOTAL_CHARS) {
-    // Reject malformed or excessive token count/size before DP allocation or edit-distance work.
-    // Fail closed: no word is marked and the committed cursor does not advance.
+  if (!Array.isArray(heard) || heard.some(word => typeof word !== "string")) {
+    // Reject malformed token shapes before reading token lengths or allocating the DP matrix.
     return { cursor: start, cells: [] as (Cell | undefined)[], cost: 1e9 };
+  }
+  if (heard.length > MAX_HEARD_WORDS ||
+      heard.some(word => word.length > MAX_HEARD_TOKEN_CHARS) ||
+      heard.reduce((total, word) => total + word.length, 0) > MAX_HEARD_TOTAL_CHARS) {
+    // Reject excessive token count/size before DP allocation or edit-distance work.
+    // Keep the ordinary rejection cost for valid but oversized input for compatibility.
+    return { cursor: start, cells: [] as (Cell | undefined)[], cost: heard.length * EXTRA_COST };
   }
   const W = Math.min(expected.length - start, 90);
   const m = heard.length;
