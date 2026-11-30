@@ -1,182 +1,542 @@
-import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { router, useLocalSearchParams } from "expo-router";
-import { SURAHS } from "../src/quran/surahs";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { SURAHS } from "../src/quran/surahs";
+import MUSHAF_PAGES from "../src/quran/mushaf-pages.json";
+import { normalizeArabic } from "../src/recitation/matching";
 
-const NAVY = "#071A33";
-const CYAN = "#35C7DE";
-const PALE = "#E5F8FC";
-const SURAH_NAMES = [
-"الفاتحة","البقرة","آل عمران","النساء","المائدة","الأنعام","الأعراف","الأنفال","التوبة","يونس",
-"هود","يوسف","الرعد","إبراهيم","الحجر","النحل","الإسراء","الكهف","مريم","طه",
-"الأنبياء","الحج","المؤمنون","النور","الفرقان","الشعراء","النمل","القصص","العنكبوت","الروم",
-"لقمان","السجدة","الأحزاب","سبأ","فاطر","يس","الصافات","ص","الزمر","غافر",
-"فصلت","الشورى","الزخرف","الدخان","الجاثية","الأحقاف","محمد","الفتح","الحجرات","ق",
-"الذاريات","الطور","النجم","القمر","الرحمن","الواقعة","الحديد","المجادلة","الحشر","الممتحنة",
-"الصف","الجمعة","المنافقون","التغابن","الطلاق","التحريم","الملك","القلم","الحاقة","المعارج",
-"نوح","الجن","المزمل","المدثر","القيامة","الإنسان","المرسلات","النبأ","النازعات","عبس",
-"التكوير","الانفطار","المطففين","الانشقاق","البروج","الطارق","الأعلى","الغاشية","الفجر","البلد",
-"الشمس","الليل","الضحى","الشرح","التين","العلق","القدر","البينة","الزلزلة","العاديات",
-"القارعة","التكاثر","العصر","الهمزة","الفيل","قريش","الماعون","الكوثر","الكافرون","النصر",
-"المسد","الإخلاص","الفلق","الناس"
-] as const;
+const C = {
+  bg: "#1F2023", bar: "#17181B", card: "#26292F", line: "#2E3136",
+  ink: "#F4EFE3", muted: "#9AA0A6", gold: "#E0A93B", goldSoft: "rgba(224,169,59,0.16)",
+  dark: "#1B1C1F", mask: "#34373E", cursor: "rgba(224,169,59,0.28)",
+};
+const QURAN_FONT = Platform.select({
+  ios: "Geeza Pro",
+  android: "serif",
+  default: "'Amiri Quran', 'Amiri', 'Scheherazade New', serif",
+});
+const COLUMN_MAX = 540;
 
-const RECITERS = [
- { name:"مشاري العفاسي", id:"ar.alafasy" },
- { name:"محمود خليل الحصري", id:"ar.husary" },
- { name:"عبد الباسط عبد الصمد — مرتّل", id:"ar.abdulbasitmurattal" },
- { name:"ماهر المعيقلي", id:"ar.mahermuaiqly" },
- { name:"محمد صديق المنشاوي", id:"ar.minshawi" },
- { name:"عبد الرحمن السديس", id:"ar.abdurrahmaansudais" },
- { name:"سعود الشريم", id:"ar.saoodshuraym" },
- { name:"أبو بكر الشاطري", id:"ar.shaatree" },
-];
+// Lines are filled like a mushaf: spare width goes into tatweels (kashida), which stretch letters instead of opening gaps.
+const TATWEEL = "ـ";
+const CONNECTS_LEFT = /[بتثجحخسشصضطظعغفقكلمنهيئ]/u;
+const HARAKA = /[ً-ٰٟۖ-ۭ]/u;
+const LETTER = /\p{L}/u;
+const ALEF = /[اأإآٱ]/u;
 
-export default function Listen() {
- const params = useLocalSearchParams<{surah?: string}>();
- const [surah, setSurah] = useState(typeof params.surah === "string" ? params.surah : "1");
- const [surahSearch, setSurahSearch] = useState("");
- const [reciterId, setReciterId] = useState(RECITERS[0].id);
- const [reciters] = useState(RECITERS);
- const [reciterSearch, setReciterSearch] = useState("");
- const [playingSurah, setPlayingSurah] = useState(0);
- const [loading, setLoading] = useState(false);
- const [message, setMessage] = useState("اختر القارئ والسورة ثم اضغط تشغيل.");
- const [progressWidth, setProgressWidth] = useState(1);
- const player = useAudioPlayer(null);
- const status = useAudioPlayerStatus(player);
- useEffect(() => { if (typeof params.surah === "string") setSurah(params.surah); }, [params.surah]);
- const currentSurah = Math.max(1, Math.min(114, Number.parseInt(surah, 10) || 1));
- const visibleSurahs = useMemo(() => { const q = surahSearch.trim().toLocaleLowerCase(); return SURAHS.filter(item => !q || item.nameAr.includes(q) || String(item.number) === q); }, [surahSearch]);
- const selectedReciter = useMemo(() => reciters.find(r => r.id === reciterId) ?? reciters[0] ?? RECITERS[0], [reciters, reciterId]);
- const visibleReciters = useMemo(() => reciters.filter(r => r.name.toLocaleLowerCase().includes(reciterSearch.trim().toLocaleLowerCase()) || r.id.toLocaleLowerCase().includes(reciterSearch.trim().toLocaleLowerCase())).slice(0, 80), [reciters, reciterSearch]);
-
- useEffect(() => {
-   if (!status.didJustFinish) return;
-   setPlayingSurah(0);
-   setMessage("اكتمل الاستماع إلى سورة " + SURAH_NAMES[currentSurah - 1] + " كاملة.");
- }, [status.didJustFinish, currentSurah]);
-
- async function playSurah() {
-   setLoading(true);
-   setMessage("جارٍ تحميل تسجيل السورة الكاملة…");
-   try {
-     const uri = "https://cdn.islamic.network/quran/audio-surah/128/" + reciterId + "/" + currentSurah + ".mp3";
-     await player.replace({ uri });
-     player.play();
-     setPlayingSurah(currentSurah);
-     setMessage("يُشغَّل الآن التسجيل الكامل لسورة " + SURAH_NAMES[currentSurah - 1] + " بصوت " + selectedReciter.name + ".");
-   } catch {
-     setPlayingSurah(0);
-     setMessage("التسجيل الكامل لهذا القارئ غير متاح أو تعذّر تحميله. اختر قارئًا آخر أو تحقّق من الإنترنت.");
-   } finally {
-     setLoading(false);
-   }
- }
-
- function pauseOrResume() {
-   if (status.playing) { player.pause(); setMessage("تم إيقاف التشغيل مؤقتًا."); }
-   else if (playingSurah === currentSurah) { player.play(); setMessage("استُؤنف التشغيل."); }
-   else { void playSurah(); }
- }
-
- return <View style={s.root}>
-  <View style={s.head}>
-   <Pressable onPress={() => router.back()} style={s.backButton}><Text style={s.back}>‹</Text></Pressable>
-   <View style={s.headCopy}><Text style={s.title}>الاستماع للقرآن الكريم</Text><Text style={s.subtitle}>اختر القارئ والسورة</Text></View>
-   <View style={s.logoMark}><Text style={s.logoText}>إ</Text></View>
-  </View>
-  <ScrollView contentContainerStyle={s.body}>
-   <View style={s.intro}><Text style={s.introTitle}>القرآن كاملًا، سورةً سورة</Text><Text style={s.introSub}>اختر من القرّاء المتاحين، واستمع إلى السورة كاملة عبر الإنترنت.</Text></View>
-   <Text style={s.label}>القارئ — ابحث باسم الشيخ</Text>
-   <TextInput value={reciterSearch} onChangeText={setReciterSearch} placeholder="اكتب اسم القارئ..." placeholderTextColor="#7A91A2" style={s.searchInput} textAlign="right" />
-   <Text style={s.reciterCount}>{reciters.length} قرّاء في القائمة — تختلف إتاحة التسجيل الكامل حسب القارئ والسورة</Text>
-   <View style={s.reciterList}>{visibleReciters.map(r => {
-    const isAvailable = true;
-    return <Pressable key={r.id} onPress={() => { setReciterId(r.id); setMessage(isAvailable ? `تم اختيار ${r.name}.` : "هذا القارئ غير متاح حاليًا في مصدر الصوت."); }} style={[s.reciter, reciterId===r.id&&s.selected, !isAvailable&&s.unavailable]}>
-      <Text style={[s.reciterName,reciterId===r.id&&s.selectedText]}>{r.name}</Text>
-      <Text style={[s.reciterState,reciterId===r.id&&s.selectedText]}>{!isAvailable?"غير متاح حاليًا":reciterId===r.id?"✓ محدد":"اختيار"}</Text>
-    </Pressable>;
-   })}</View>
-   <Text style={s.label}>السورة (من 1 إلى 114)</Text>
-   <View style={s.surahPicker}>
-    <TextInput value={surah} onChangeText={v=>setSurah(v.replace(/[^0-9]/g,"").slice(0,3))} keyboardType="number-pad" style={s.surahInput} maxLength={3} />
-    <View style={s.surahNameWrap}><Text style={s.surahName}>{SURAH_NAMES[currentSurah-1]}</Text><Text style={s.surahMeta}>السورة رقم {currentSurah}</Text></View>
-    <View style={s.stepper}><Pressable onPress={()=>setSurah(String(Math.min(114,currentSurah+1)))} style={s.step}><Text style={s.stepText}>＋</Text></Pressable><Pressable onPress={()=>setSurah(String(Math.max(1,currentSurah-1)))} style={s.step}><Text style={s.stepText}>−</Text></Pressable></View>
-   </View>
-   <Text style={s.label}>قائمة السور كاملة</Text>
-   <TextInput value={surahSearch} onChangeText={setSurahSearch} placeholder="ابحث باسم السورة أو رقمها..." placeholderTextColor="#7A91A2" style={s.searchInput} textAlign="right" />
-   <View style={s.surahList}>
-    {visibleSurahs.map(item => <Pressable key={item.number} onPress={() => { setSurah(String(item.number)); setMessage("تم اختيار سورة " + item.nameAr + ". اضغط تشغيل السورة كاملة."); }} style={[s.surahListItem, currentSurah === item.number && s.surahListItemActive]}>
-      <View style={[s.surahListNum, currentSurah === item.number && s.surahListNumActive]}><Text style={[s.surahListNumText, currentSurah === item.number && s.surahListNumTextActive]}>{item.number}</Text></View>
-      <View style={s.surahListCopy}><Text style={[s.surahListName, currentSurah === item.number && s.surahListNameActive]}>{item.nameAr}</Text><Text style={[s.surahListMeta, currentSurah === item.number && s.surahListNameActive]}>{item.ayahCount} آية</Text></View>
-      <Text style={[s.surahListAction, currentSurah === item.number && s.surahListNameActive]}>{currentSurah === item.number ? "✓ محددة" : "اختيار"}</Text>
-    </Pressable>)}
-    {visibleSurahs.length === 0 && <Text style={s.noSurahs}>لا توجد سورة مطابقة للبحث.</Text>}
-   </View>
-   <View style={s.playerCard}>
-    <View style={s.soundIcon}><Text style={s.soundIconText}>♫</Text></View>
-    <Text style={s.nowPlaying}>{status.playing ? "يتم التشغيل الآن" : "مشغّل إجازة"}</Text>
-    <Text style={s.nowTitle}>{SURAH_NAMES[currentSurah-1]}</Text>
-    <Text style={s.nowMeta}>{selectedReciter.name} · التسجيل الصوتي المتاح لهذا القارئ</Text>
-    <Pressable accessibilityRole="adjustable" accessibilityLabel="موضع التشغيل في السورة" onLayout={(event) => setProgressWidth(Math.max(1, event.nativeEvent.layout.width))} onPress={(event) => { if (status.duration > 0) { const ratio = Math.min(1, Math.max(0, event.nativeEvent.locationX / progressWidth)); player.seekTo(status.duration * ratio); } }} style={s.progressTrack}><View style={[s.progressFill,{width:status.duration>0?`${Math.min(100,Math.max(0,status.currentTime/status.duration*100))}%`:"0%"}]} /></Pressable>
-    <View style={s.times}><Text>{formatTime(status.currentTime)}</Text><Text>{formatTime(status.duration)}</Text></View>
-    <Pressable style={s.playButton} onPress={pauseOrResume} disabled={loading}>
-      {loading ? <ActivityIndicator color={NAVY}/> : <Text style={s.playIcon}>{status.playing?"Ⅱ":"▶"}</Text>}
-      <Text style={s.playLabel}>{status.playing?"إيقاف مؤقت":"تشغيل السورة كاملة"}</Text>
-    </Pressable>
-    <Pressable style={s.restart} onPress={()=>{void playSurah();}} disabled={loading}><Text style={s.restartText}>↻ إعادة تشغيل السورة</Text></Pressable>
-   </View>
-   <View style={s.riwayaInfo}><Text style={s.infoTitle}>القراءات والروايات</Text><Text style={s.infoText}>الصوت يُشغَّل بالرواية التي يوفرها تسجيل القارئ نفسه. لن ننسب التسجيل إلى ورش أو قالون أو غيرهما دون مصدر موثّق يثبت الرواية. دعم اختيار جميع القراءات العشر يتطلب توفير تسجيلات كاملة موثّقة لكل رواية.</Text></View>
-   <Text style={s.message}>{message}</Text>
-   <Text style={s.footnote}>مصدر الصوت: Al Quran Cloud CDN، ملفات السور الكاملة. يحتاج التشغيل إلى اتصال بالإنترنت؛ الإتاحة تختلف حسب القارئ والسورة.</Text>
-  </ScrollView>
- </View>;
+// Places inside a word where a tatweel can sit: after a letter that joins the next one, past its harakat.
+function joinPoints(text: string): number[] {
+  const chars = Array.from(text);
+  const points: number[] = [];
+  chars.forEach((c, i) => {
+    if (!CONNECTS_LEFT.test(c)) return;
+    let j = i + 1;
+    while (j < chars.length && HARAKA.test(chars[j])) j++;
+    if (j >= chars.length || !LETTER.test(chars[j]) || chars[j] === "ء") return;
+    if (c === "ل" && ALEF.test(chars[j])) return; // lam-alef stays one ligature
+    points.push(j);
+  });
+  return points;
 }
 
-function formatTime(value?: number) { const n = Number.isFinite(value) ? Math.max(0,Math.floor(value||0)) : 0; return `${Math.floor(n/60)}:${String(n%60).padStart(2,"0")}`; }
+function stretchWord(text: string, count: number): string {
+  const points = joinPoints(text);
+  if (!points.length || count <= 0) return text;
+  const at = new Map<number, number>();
+  points.forEach((p, k) => at.set(p, Math.floor(count / points.length) + (k < count % points.length ? 1 : 0)));
+  return Array.from(text).map((c, i) => TATWEEL.repeat(at.get(i) ?? 0) + c).join("");
+}
+
+// The basmala is shown above each surah, as in the mushaf, except At-Tawbah, which has none.
+const BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ";
+const BASMALA_NORM = ["بسم", "الله", "الرحمان", "الرحيم"];
+
+// The reciters offered for listening. Their audio comes from the same CDN as before, one ayah at a time.
+const RECITERS = [
+  { name: "مشاري العفاسي", id: "ar.alafasy" },
+  { name: "محمود خليل الحصري", id: "ar.husary" },
+  { name: "عبد الباسط عبد الصمد — مرتّل", id: "ar.abdulbasitmurattal" },
+  { name: "ماهر المعيقلي", id: "ar.mahermuaiqly" },
+  { name: "محمد صديق المنشاوي", id: "ar.minshawi" },
+  { name: "عبد الرحمن السديس", id: "ar.abdurrahmaansudais" },
+  { name: "سعود الشريم", id: "ar.saoodshuraym" },
+  { name: "أبو بكر الشاطري", id: "ar.shaatree" },
+];
+
+// The CDN names each ayah file by its number in the whole Quran (1 to 6236).
+function ayahAudioUrl(reciterId: string, ayahNumber: number) {
+  return `https://cdn.islamic.network/quran/audio/128/${reciterId}/${ayahNumber}.mp3`;
+}
+
+// ---------- Screen ----------
+
+export default function Listen() {
+  const params = useLocalSearchParams<{ surah?: string }>();
+  const surahNumber = Math.max(1, Math.min(114, Number(params.surah) || 1));
+  const surahName = SURAHS.find(x => x.number === surahNumber)?.nameAr || "";
+  const { width: screenWidth } = useWindowDimensions();
+
+  const [reciterId, setReciterId] = useState(RECITERS[0].id);
+  const reciter = RECITERS.find(r => r.id === reciterId) ?? RECITERS[0];
+  const [referenceText, setReferenceText] = useState("");
+  const [ayahCount, setAyahCount] = useState(0);
+  const [ayahBase, setAyahBase] = useState(0); // how many ayahs of the Quran come before this surah
+  const [ready, setReady] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [cur, setCur] = useState(0); // the ayah being played or paused on; 0 before the start and after the end
+  const [wantPlay, setWantPlay] = useState(false); // the reader asked for playback and has not paused: holds between two ayahs
+  const [finished, setFinished] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [colWidth, setColWidth] = useState(0);
+
+  const player = useAudioPlayer(null);
+  const status = useAudioPlayerStatus(player);
+  const playing = wantPlay || status.playing;
+  const sessionRef = useRef(0); // every action bumps it, so a clip that loads late cannot start after a pause or a change
+  const loadedRef = useRef("");  // which clip the player holds now
+  const scrollRef = useRef<ScrollView>(null);
+  const columnTopRef = useRef(0);
+  const lineTopRef = useRef<Record<number, number>>({});
+
+  // Web only: load the Amiri Quran font (SIL OFL) for the mushaf text.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    if (document.getElementById("amiri-quran-font")) return;
+    const link = document.createElement("link");
+    link.id = "amiri-quran-font";
+    link.rel = "stylesheet";
+    link.href = "https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&display=swap";
+    document.head.appendChild(link);
+  }, []);
+
+  // The verified Hafs text of the whole surah, and where this surah starts in the Quran.
+  useEffect(() => {
+    import("../src/quran/verified-corpus.json").then((m) => {
+      const corpus = m.default as { ayahs: { surah: number; ayah: number; text: string }[] };
+      const hits = corpus.ayahs.filter(x => x.surah === surahNumber);
+      if (!hits.length) return;
+      setReferenceText(hits.map(x => x.text + ` ﴿${x.ayah}﴾`).join(" "));
+      setAyahCount(hits.length);
+      setAyahBase(corpus.ayahs.findIndex(x => x.surah === surahNumber));
+      setReady(true);
+    }).catch(() => setNotice("تعذّر تحميل المصحف داخل التطبيق."));
+  }, [surahNumber]);
+
+  // A new surah starts from the top, with nothing playing.
+  useEffect(() => {
+    sessionRef.current++;
+    try { player.pause(); } catch {}
+    loadedRef.current = "";
+    setCur(0);
+    setWantPlay(false);
+    setFinished(false);
+    setLoading(false);
+    setNotice("");
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [surahNumber]);
+
+  const tokens = useMemo(() => referenceText.split(/\s+/u).filter(Boolean), [referenceText]);
+  const wordInfo = useMemo(() => tokens.map(text => {
+    const marker = /^﴿\d+﴾$/u.test(text);
+    return {
+      text,
+      marker,
+      num: marker ? text.replace(/[﴿﴾]/g, "") : "",
+      norm: marker ? "" : normalizeArabic(text).replace(/ /g, ""),
+    };
+  }), [tokens]);
+
+  // Which ayah each token belongs to (a marker closes its ayah).
+  const ayahOfToken = useMemo(() => {
+    let ayahNo = 1;
+    return wordInfo.map(w => {
+      const v = ayahNo;
+      if (w.marker) ayahNo = Number(w.num) + 1;
+      return v;
+    });
+  }, [wordInfo]);
+
+  // Most surahs open with the basmala inside verse 1. It is shown once, as the header, and the verses flow after it.
+  const hasBasmala = surahNumber !== 1 && surahNumber !== 9 && BASMALA_NORM.every((n, k) => wordInfo[k]?.norm === n);
+  const headerEnd = surahNumber === 1 ? wordInfo.findIndex(w => w.marker) + 1 : hasBasmala ? BASMALA_NORM.length : 0;
+  const showBasmala = surahNumber !== 9;
+
+  const columnWidth = Math.min(screenWidth, COLUMN_MAX) - 40;
+  // The width the column really has once laid out, so the lines fill exactly what is shown.
+  const fitWidth = colWidth || columnWidth;
+
+  // Measure each word with the mushaf font (web canvas) so the lines really fill the column.
+  const [wordWidths, setWordWidths] = useState<number[] | null>(null);
+  const [tatWidth, setTatWidth] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined" || !wordInfo.length) return;
+    let cancelled = false;
+    const measure = () => {
+      const ctx = document.createElement("canvas").getContext("2d");
+      if (!ctx || cancelled) return;
+      ctx.font = `30px 'Amiri Quran', 'Amiri', serif`;
+      setWordWidths(wordInfo.map(w => (w.marker ? 26 : ctx.measureText(w.text).width)));
+      setTatWidth(ctx.measureText(TATWEEL).width);
+    };
+    const fonts = (document as any).fonts;
+    if (fonts?.load) fonts.load(`30px 'Amiri Quran'`).then(measure, measure);
+    else measure();
+    return () => { cancelled = true; };
+  }, [wordInfo]);
+
+  // Break the surah into lines that fill the column, like a mushaf page. A new Madinah page always starts a new line.
+  const { rows: lines, pageAt } = useMemo(() => {
+    const gap = 8; // 4px margin on each side of a word
+    const rows: number[][] = [];
+    const pageAt: Record<number, number> = {}; // line index -> the mushaf page that line starts
+    let row: number[] = [];
+    let used = 0;
+    let openPage = 0;
+    wordInfo.forEach((w, i) => {
+      if (i < headerEnd) return;
+      const page = pageOfAyah(surahNumber, ayahOfToken[i]);
+      const width = wordWidths ? wordWidths[i] : w.marker ? 26 : Math.max(1, w.norm.length) * 15;
+      const wd = width + gap;
+      const newPage = page !== openPage;
+      if (row.length && (newPage || used + wd > fitWidth)) { rows.push(row); row = []; used = 0; }
+      if (newPage) { pageAt[rows.length] = page; openPage = page; }
+      row.push(i);
+      used += wd;
+    });
+    if (row.length) rows.push(row);
+    return { rows, pageAt };
+  }, [wordInfo, wordWidths, fitWidth, headerEnd, ayahOfToken, surahNumber]);
+
+  // Spare width in each line becomes tatweels. A line that would need more than 30% of its words' width is left
+  // centred at normal size instead (like the last line of a page), so no word is stretched out of shape.
+  const stretched = useMemo(() => {
+    const words = new Map<number, string>();
+    const centred = new Set<number>();
+    if (!wordWidths || !tatWidth) return { words, centred };
+    lines.forEach((line, li) => {
+      const used = line.reduce((sum, i) => sum + wordWidths[i] + 8, 0);
+      const spare = fitWidth - used;
+      if (spare <= 0) return;
+      const cands = line.filter(i => !wordInfo[i].marker && joinPoints(wordInfo[i].text).length > 0);
+      const capacity = cands.reduce((sum, i) => sum + wordWidths[i], 0) * 0.3;
+      if (spare > capacity) { centred.add(li); return; }
+      let left = Math.floor(spare / tatWidth);
+      const count = new Map<number, number>();
+      while (left > 0 && cands.length) {
+        for (const i of cands) {
+          if (left <= 0) break;
+          count.set(i, (count.get(i) ?? 0) + 1);
+          left--;
+        }
+      }
+      count.forEach((n, i) => words.set(i, stretchWord(wordInfo[i].text, n)));
+    });
+    return { words, centred };
+  }, [lines, wordWidths, tatWidth, fitWidth, wordInfo]);
+
+  // ---------- Playback: one clip per ayah, so the ayah that is playing is known exactly ----------
+
+  const clipKey = (rid: string, ayah: number) => `${surahNumber}:${rid}:${ayah}`;
+
+  async function playFrom(ayah: number, rid: string = reciterId) {
+    const session = ++sessionRef.current;
+    loadedRef.current = "";
+    setCur(ayah);
+    setFinished(false);
+    setNotice("");
+    setWantPlay(true);
+    setLoading(true);
+    try {
+      await player.replace({ uri: ayahAudioUrl(rid, ayahBase + ayah) });
+      if (session !== sessionRef.current) return;
+      player.play();
+      loadedRef.current = clipKey(rid, ayah);
+    } catch {
+      if (session === sessionRef.current) {
+        setWantPlay(false);
+        setNotice("تعذّر تحميل تسجيل هذه الآية لهذا القارئ. جرّب قارئًا آخر أو تحقّق من الاتصال بالإنترنت.");
+      }
+    } finally {
+      if (session === sessionRef.current) setLoading(false);
+    }
+  }
+
+  // One ayah's clip has ended: go on to the next ayah, or end the surah after the last one.
+  const onClipEnd = useRef<() => void>(() => {});
+  onClipEnd.current = () => {
+    if (cur > 0 && cur < ayahCount) { void playFrom(cur + 1); return; }
+    loadedRef.current = "";
+    setCur(0);
+    setWantPlay(false);
+    setFinished(true);
+  };
+  useEffect(() => {
+    if (status.didJustFinish) onClipEnd.current();
+  }, [status.didJustFinish]);
+
+  function togglePlay() {
+    if (loading) { // a tap while a clip is still loading stops it
+      sessionRef.current++;
+      setLoading(false);
+      setWantPlay(false);
+      try { player.pause(); } catch {}
+      return;
+    }
+    if (playing) { setWantPlay(false); player.pause(); return; }
+    if (cur > 0 && loadedRef.current === clipKey(reciterId, cur)) { setWantPlay(true); player.play(); return; }
+    void playFrom(cur > 0 ? cur : 1);
+  }
+
+  function restart() {
+    void playFrom(1);
+  }
+
+  function chooseReciter(id: string) {
+    if (id === reciterId) return;
+    const wasOn = playing || loading;
+    sessionRef.current++;
+    try { player.pause(); } catch {}
+    loadedRef.current = "";
+    setLoading(false);
+    setWantPlay(false);
+    setReciterId(id);
+    if (wasOn && cur > 0) void playFrom(cur, id); // carry on from the same ayah with the new reciter
+  }
+
+  function openSurahs() {
+    sessionRef.current++;
+    try { player.pause(); } catch {}
+    setLoading(false);
+    setWantPlay(false);
+    router.push({ pathname: "/surahs", params: { current: String(surahNumber), target: "listen" } });
+  }
+
+  function goSurah(n: number) {
+    router.replace({ pathname: "/listen", params: { surah: String(n) } });
+  }
+
+  // ---------- Highlight: the ayah being played, kept in view ----------
+
+  const activeLine = useMemo(
+    () => (cur > 1 ? lines.findIndex(line => line.some(i => ayahOfToken[i] === cur && !wordInfo[i].marker)) : -1),
+    [lines, cur, ayahOfToken, wordInfo]
+  );
+  useEffect(() => {
+    if (!playing) return;
+    if (cur <= 1) { scrollRef.current?.scrollTo({ y: 0, animated: true }); return; }
+    const top = lineTopRef.current[activeLine];
+    if (top === undefined) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, columnTopRef.current + top - 120), animated: true });
+  }, [cur, activeLine, playing]);
+
+  // One word of the verses (or of the header), lit while its ayah is the one playing.
+  const renderWord = (i: number) => {
+    const info = wordInfo[i];
+    const active = cur > 0 && ayahOfToken[i] === cur;
+    if (info.marker) return <AyahMark key={i} num={info.num} active={active} />;
+    const shown = stretched.words.get(i) ?? info.text;
+    return <Text key={i} style={[s.word, hidden && s.masked, active && s.active]}>{shown}</Text>;
+  };
+
+  const fraction = status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0;
+  const progress = finished ? 1 : ayahCount && cur > 0 ? Math.min(1, (cur - 1 + fraction) / ayahCount) : 0;
+
+  let statusText = `اضغط ▶ للاستماع إلى سورة ${surahName}`;
+  if (loading) statusText = `جارٍ تحميل الآية ${cur}…`;
+  else if (playing) statusText = `يُشغَّل الآن الآية ${cur} من ${ayahCount} • ${reciter.name}`;
+  else if (finished) statusText = "انتهت السورة • اضغط ▶ لإعادتها";
+  else if (cur > 0) statusText = `متوقّف عند الآية ${cur} • اضغط ▶ للمتابعة`;
+
+  return (
+    <View style={s.root}>
+      <StatusBar style="light" />
+
+      <View style={s.topBar}>
+        <Pressable onPress={() => router.back()} style={s.backButton}><Text style={s.back}>›</Text></Pressable>
+        <View style={s.titleBlock}>
+          <Text style={s.title} numberOfLines={1}>{surahName ? `سورة ${surahName}` : "الاستماع"}</Text>
+          <Text style={s.subtitle}>حفص عن عاصم</Text>
+        </View>
+        <View style={s.segment}>
+          <Pressable onPress={() => setHidden(false)} style={[s.segItem, !hidden && s.segActive]}>
+            <Text style={[s.segText, !hidden && s.segTextActive]}>الآيات</Text>
+          </Pressable>
+          <Pressable onPress={() => setHidden(true)} style={[s.segItem, hidden && s.segActive]}>
+            <Text style={[s.segText, hidden && s.segTextActive]}>مخفية</Text>
+          </Pressable>
+        </View>
+      </View>
+      <View style={s.progressTrack}><View style={[s.progressFill, { width: `${progress * 100}%` }]} /></View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.readerBar} contentContainerStyle={s.readerChips}>
+        {RECITERS.map(r => {
+          const on = r.id === reciterId;
+          return (
+            <Pressable key={r.id} onPress={() => chooseReciter(r.id)} style={[s.chip, on && s.chipOn]}>
+              <Text style={[s.chipText, on && s.chipTextOn]}>{r.name}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <ScrollView ref={scrollRef} style={s.body} contentContainerStyle={s.content}>
+        {ready ? (
+          <View style={s.column} onLayout={e => { columnTopRef.current = e.nativeEvent.layout.y; setColWidth(e.nativeEvent.layout.width); }}>
+            {showBasmala && (surahNumber === 1 || hasBasmala ? (
+              <View style={[s.line, s.header, { justifyContent: "center" }]}>
+                {wordInfo.slice(0, headerEnd).map((_, i) => renderWord(i))}
+              </View>
+            ) : (
+              <Text style={s.basmala}>{BASMALA}</Text>
+            ))}
+            {lines.map((line, li) => (
+              <View key={li} onLayout={e => { lineTopRef.current[li] = e.nativeEvent.layout.y; }}>
+                {pageAt[li] !== undefined && <PageMark num={pageAt[li]} />}
+                <View style={[s.line, stretched.centred.has(li) ? { justifyContent: "center" } : null]}>
+                  {line.map(renderWord)}
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={s.loading}>جارٍ تحميل المصحف…</Text>
+        )}
+
+        {finished && (
+          <View style={s.navRow}>
+            {surahNumber > 1 && (
+              <Pressable onPress={() => goSurah(surahNumber - 1)} style={s.navButton}>
+                <Text style={s.navText}>› السورة السابقة</Text>
+              </Pressable>
+            )}
+            {surahNumber < 114 && (
+              <Pressable onPress={() => goSurah(surahNumber + 1)} style={s.navButton}>
+                <Text style={s.navText}>السورة التالية ‹</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+        <Text style={s.footnote}>
+          مصدر الصوت: Al Quran Cloud CDN، ملفات الآيات. الصوت يُشغَّل بالرواية التي يوفرها تسجيل القارئ نفسه، والإتاحة تختلف حسب القارئ والآية.
+        </Text>
+      </ScrollView>
+
+      <View style={s.footer}>
+        {!!notice && <Text style={s.notice}>{notice}</Text>}
+        <Text style={s.status}>{statusText}</Text>
+        <View style={s.dock}>
+          <View style={s.dockEnd}>
+            <Pressable onPress={restart} disabled={!ready} style={[s.dockSide, !ready && s.disabled]}>
+              <Text style={s.dockIcon}>↻</Text>
+              <Text style={s.dockLabel}>إعادة</Text>
+            </Pressable>
+          </View>
+
+          <Pressable onPress={togglePlay} disabled={!ready} accessibilityLabel={playing ? "إيقاف مؤقت" : "تشغيل"} style={[s.play, !ready && s.disabled]}>
+            {loading ? <ActivityIndicator color={C.dark} /> : <Text style={s.playIcon}>{playing ? "Ⅱ" : "▶"}</Text>}
+          </Pressable>
+
+          <View style={[s.dockEnd, { justifyContent: "flex-end" }]}>
+            <Pressable onPress={openSurahs} style={s.dockSide}>
+              <Text style={s.dockIcon}>📖</Text>
+              <Text style={s.dockLabel}>السورة</Text>
+            </Pressable>
+            <Pressable onPress={() => setHidden(v => !v)} style={s.dockSide}>
+              <Text style={s.dockIcon}>{hidden ? "👁" : "🙈"}</Text>
+              <Text style={s.dockLabel}>{hidden ? "إظهار" : "إخفاء"}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// The Madinah mushaf page of an ayah: the last page whose start is at or before it.
+function pageOfAyah(surah: number, ayah: number): number {
+  let page = 1;
+  for (let p = 0; p < MUSHAF_PAGES.pages.length; p++) {
+    const [ps, pa] = MUSHAF_PAGES.pages[p];
+    if (ps > surah || (ps === surah && pa > ayah)) break;
+    page = p + 1;
+  }
+  return page;
+}
+
+// Divider at the start of a mushaf page, with its number.
+function PageMark({ num }: { num: number }) {
+  return (
+    <View style={s.pageMark}>
+      <Text style={s.pageNum}>{`صفحة ${num}`}</Text>
+    </View>
+  );
+}
+
+// The ayah number inside a gold ring, the way the mushaf marks the end of a verse.
+function AyahMark({ num, active }: { num: string; active: boolean }) {
+  return (
+    <View style={[s.ayahMark, active && s.ayahMarkActive]}>
+      <View style={s.ayahRing}>
+        <Text style={[s.ayahNum, active && s.ayahNumActive]}>{num}</Text>
+      </View>
+    </View>
+  );
+}
 
 const s = StyleSheet.create({
- root:{flex:1,backgroundColor:"#F4F8FC"},
- head:{paddingTop:54,paddingHorizontal:18,paddingBottom:18,backgroundColor:NAVY,flexDirection:"row",alignItems:"center",gap:12},
- backButton:{width:35,alignItems:"center"},back:{color:"#fff",fontSize:34,lineHeight:36},
- headCopy:{flex:1,alignItems:"flex-end"},title:{color:"#fff",fontSize:18,fontWeight:"900"},subtitle:{color:"#B7E8F6",fontSize:10,marginTop:4},
- logoMark:{width:40,height:40,borderRadius:14,backgroundColor:CYAN,alignItems:"center",justifyContent:"center"},logoText:{fontSize:25,color:NAVY,fontWeight:"900"},
- body:{padding:18,paddingBottom:40},
- intro:{backgroundColor:"#E8F6FC",borderRadius:22,padding:19,marginBottom:20,borderWidth:1,borderColor:"#C9E9F5"},
- introTitle:{color:NAVY,fontSize:20,fontWeight:"900",textAlign:"right"},introSub:{color:"#526F83",fontSize:12,lineHeight:20,textAlign:"right",marginTop:7},
- label:{color:NAVY,fontSize:14,fontWeight:"900",textAlign:"right",marginTop:12,marginBottom:9},
- searchInput:{height:45,backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E0EAF2",borderRadius:14,paddingHorizontal:13,color:NAVY,fontSize:12},
- reciterCount:{color:"#6E879B",fontSize:10,textAlign:"right",marginTop:7,marginBottom:8},
- surahList:{gap:7,marginTop:10},
- surahListItem:{backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E0EAF2",borderRadius:14,paddingHorizontal:12,paddingVertical:10,flexDirection:"row",alignItems:"center",gap:11},
- surahListItemActive:{backgroundColor:"#EAF7FC",borderColor:CYAN},
- surahListNum:{width:34,height:34,borderRadius:12,backgroundColor:"#F0F6FA",alignItems:"center",justifyContent:"center"},
- surahListNumActive:{backgroundColor:NAVY},
- surahListNumText:{color:NAVY,fontSize:11,fontWeight:"900"},
- surahListNumTextActive:{color:"#FFFFFF"},
- surahListCopy:{flex:1,alignItems:"flex-end"},
- surahListName:{color:NAVY,fontSize:13,fontWeight:"900"},
- surahListNameActive:{color:NAVY},
- surahListMeta:{color:"#6E879B",fontSize:9,marginTop:3},
- surahListAction:{color:"#6E879B",fontSize:10,fontWeight:"800"},
- noSurahs:{textAlign:"center",color:"#6E879B",fontSize:12,padding:18},
- reciterList:{gap:8},
- reciter:{backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E0EAF2",borderRadius:15,paddingHorizontal:13,paddingVertical:12,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
- selected:{backgroundColor:NAVY,borderColor:NAVY},unavailable:{opacity:0.5},
- reciterName:{color:"#213C59",fontSize:12,fontWeight:"800"},reciterState:{color:"#6E879B",fontSize:10},
- selectedText:{color:"#FFFFFF"},
- surahPicker:{backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E0EAF2",borderRadius:17,padding:12,flexDirection:"row",alignItems:"center",gap:12},
- surahInput:{width:52,height:46,backgroundColor:PALE,borderRadius:12,textAlign:"center",color:NAVY,fontWeight:"900",fontSize:17},
- surahNameWrap:{flex:1,alignItems:"flex-end"},surahName:{color:NAVY,fontSize:16,fontWeight:"900"},surahMeta:{color:"#6E879B",fontSize:10,marginTop:4},
- stepper:{gap:5},step:{width:27,height:24,borderRadius:8,backgroundColor:PALE,alignItems:"center",justifyContent:"center"},stepText:{color:NAVY,fontWeight:"900"},
- playerCard:{backgroundColor:"#FFFFFF",borderRadius:24,padding:20,alignItems:"center",marginTop:20,borderWidth:1,borderColor:"#E0EAF2"},
- soundIcon:{width:64,height:64,borderRadius:22,backgroundColor:PALE,alignItems:"center",justifyContent:"center"},soundIconText:{fontSize:30,color:CYAN},
- nowPlaying:{color:"#6D899A",fontSize:10,fontWeight:"800",marginTop:13},nowTitle:{color:NAVY,fontSize:22,fontWeight:"900",marginTop:5},nowMeta:{color:"#70889B",fontSize:11,marginTop:5,textAlign:"center"},
- progressTrack:{height:5,width:"100%",backgroundColor:"#E5EFF4",borderRadius:5,marginTop:20,overflow:"hidden"},progressFill:{height:5,backgroundColor:CYAN,borderRadius:5},
- times:{width:"100%",flexDirection:"row",justifyContent:"space-between",marginTop:7},playButton:{backgroundColor:CYAN,borderRadius:15,padding:15,marginTop:18,width:"100%",flexDirection:"row",alignItems:"center",justifyContent:"center",gap:10},playIcon:{color:NAVY,fontSize:21,fontWeight:"900"},playLabel:{color:NAVY,fontSize:13,fontWeight:"900"},
- restart:{padding:11,marginTop:3},restartText:{color:"#267A9B",fontSize:11,fontWeight:"800"},
- riwayaInfo:{backgroundColor:"#F0F6FA",borderRadius:18,padding:15,marginTop:16},infoTitle:{color:NAVY,fontSize:13,fontWeight:"900",textAlign:"right"},infoText:{color:"#526C7D",fontSize:11,lineHeight:19,textAlign:"right",marginTop:6},
- message:{color:NAVY,fontSize:11,lineHeight:18,textAlign:"center",marginTop:14,fontWeight:"700"},footnote:{color:"#7A91A2",fontSize:9,lineHeight:15,textAlign:"center",marginTop:12}
+  root: { flex: 1, backgroundColor: C.bg },
+  topBar: { paddingTop: Platform.OS === "web" ? 8 : 52, paddingHorizontal: 12, paddingBottom: 6, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.bar },
+  backButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  back: { color: C.gold, fontSize: 34, lineHeight: 36 },
+  titleBlock: { flex: 1, alignItems: "flex-start" },
+  title: { color: C.ink, fontSize: 17, fontWeight: "700" },
+  subtitle: { color: C.muted, fontSize: 11, marginTop: 2 },
+  segment: { flexDirection: "row", backgroundColor: C.card, borderRadius: 20, padding: 3, borderWidth: 1, borderColor: C.line },
+  segItem: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
+  segActive: { backgroundColor: C.gold },
+  segText: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  segTextActive: { color: C.dark },
+  progressTrack: { height: 3, backgroundColor: C.line },
+  progressFill: { height: 3, backgroundColor: C.gold },
+  readerBar: { flexGrow: 0, backgroundColor: C.bar, borderBottomWidth: 1, borderBottomColor: C.line },
+  readerChips: { paddingHorizontal: 12, paddingVertical: 8, gap: 8, flexDirection: "row" },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  chipOn: { backgroundColor: C.gold, borderColor: C.gold },
+  chipText: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  chipTextOn: { color: C.dark },
+  body: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 250, alignItems: "center" },
+  column: { width: "100%", maxWidth: COLUMN_MAX },
+  line: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", flexWrap: "nowrap", marginBottom: 0 },
+  word: { color: C.ink, fontFamily: QURAN_FONT, fontSize: 30, lineHeight: 46, marginHorizontal: 4, writingDirection: "rtl" },
+  active: { backgroundColor: C.cursor, borderRadius: 6 },
+  masked: { color: "transparent", backgroundColor: C.mask, borderRadius: 6 },
+  ayahMark: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: C.gold, backgroundColor: C.goldSoft, alignItems: "center", justifyContent: "center", marginHorizontal: 4 },
+  ayahMarkActive: { backgroundColor: C.gold },
+  ayahRing: { width: 18, height: 18, borderRadius: 9, borderWidth: 0.8, borderColor: C.gold, alignItems: "center", justifyContent: "center" },
+  ayahNum: { color: C.gold, fontSize: 10, fontWeight: "700", textAlign: "center" },
+  ayahNumActive: { color: C.dark },
+  pageMark: { alignItems: "center", marginTop: 18, marginBottom: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.line },
+  pageNum: { color: C.gold, fontSize: 12, fontWeight: "700" },
+  header: { width: "100%", marginBottom: 14 },
+  basmala: { width: "100%", color: C.ink, fontFamily: QURAN_FONT, fontSize: 30, lineHeight: 46, textAlign: "center", writingDirection: "rtl", marginBottom: 14 },
+  loading: { textAlign: "center", color: C.muted, marginTop: 40 },
+  navRow: { flexDirection: "row", gap: 8, marginTop: 24, width: "100%", maxWidth: COLUMN_MAX },
+  navButton: { flex: 1, backgroundColor: C.bar, borderRadius: 14, paddingVertical: 12, alignItems: "center", borderWidth: 1, borderColor: C.gold },
+  navText: { color: C.gold, fontWeight: "700", fontSize: 13 },
+  footnote: { color: C.muted, fontSize: 10, lineHeight: 17, textAlign: "center", marginTop: 20, maxWidth: COLUMN_MAX },
+  footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 10, paddingBottom: 28, paddingHorizontal: 18, backgroundColor: C.bar, borderTopWidth: 1, borderTopColor: C.line },
+  notice: { textAlign: "center", color: C.gold, fontSize: 11, lineHeight: 17, marginBottom: 6 },
+  status: { textAlign: "center", fontWeight: "600", color: C.ink, fontSize: 13 },
+  dock: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, backgroundColor: C.card, borderRadius: 40, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: C.line },
+  dockSide: { alignItems: "center", gap: 2, paddingHorizontal: 6 },
+  dockEnd: { flex: 1, flexDirection: "row", alignItems: "center" },
+  dockIcon: { fontSize: 20, color: C.ink },
+  dockLabel: { color: C.muted, fontSize: 11, fontWeight: "600" },
+  play: { width: 84, height: 84, borderRadius: 42, backgroundColor: C.gold, alignItems: "center", justifyContent: "center", shadowColor: C.gold, shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 7 },
+  playIcon: { fontSize: 30, color: C.dark, fontWeight: "700" },
+  disabled: { opacity: 0.4 },
 });

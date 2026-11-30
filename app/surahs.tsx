@@ -8,9 +8,10 @@ const C = {
   ink: "#F4EFE3", muted: "#9AA0A6", gold: "#E0A93B", goldSoft: "rgba(224,169,59,0.16)", dark: "#1B1C1F",
 };
 
-// Surah picker: tap a surah to open the recitation screen on it (whole surah, from ayah 1).
+// Surah picker: tap a surah to open the recitation screen on it (whole surah, from ayah 1), or the listening
+// screen when the picker was opened from there.
 export default function Surahs() {
-  const params = useLocalSearchParams<{ current?: string }>();
+  const params = useLocalSearchParams<{ current?: string; target?: string }>();
   const current = Number(params.current) || 0;
 
   return (
@@ -28,7 +29,9 @@ export default function Surahs() {
           return (
             <Pressable
               key={x.number}
-              onPress={() => router.navigate({ pathname: "/recite", params: { surah: String(x.number), ayah: "1", scope: "surah" } })}
+              onPress={() => params.target === "listen"
+                ? router.navigate({ pathname: "/listen", params: { surah: String(x.number) } })
+                : router.navigate({ pathname: "/recite", params: { surah: String(x.number), ayah: "1", scope: "surah" } })}
               style={[s.row, active && s.rowActive]}
             >
               <View style={[s.num, active && s.numActive]}>
