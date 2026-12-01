@@ -208,3 +208,10 @@ test("final ASR alternative processing is capped", () => {
   assert.equal(result.cursor, 0);
   assert.deepEqual(result.states, [undefined]);
 });
+
+test("malformed heard input is rejected even when the cursor is already at the end", () => {
+  const result = alignFrom(["الحمد"], 1, null);
+  assert.equal(result.cursor, 1);
+  assert.deepEqual(result.cells, []);
+  assert.equal(result.cost, 1e9);
+});
