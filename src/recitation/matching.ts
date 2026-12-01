@@ -105,12 +105,12 @@ export function alignFrom(expected: string[], from: number, heard: string[]) {
   // Guard the alignment boundary: a stale or corrupt cursor beyond the verified text
   // must not produce a negative cell-array size or invent words past the Quran text.
   const start = Math.max(0, Math.min(Number.isFinite(from) ? Math.floor(from) : 0, expected.length));
+  if (!Array.isArray(heard) || heard.some(word => typeof word !== "string")) {
+    // Reject malformed token shapes before reading token lengths, including at end-of-text cursors.
+    return { cursor: start, cells: [] as (Cell | undefined)[], cost: 1e9 };
+  }
   if (start >= expected.length) {
     return { cursor: expected.length, cells: [] as (Cell | undefined)[], cost: heard.length * EXTRA_COST };
-  }
-  if (!Array.isArray(heard) || heard.some(word => typeof word !== "string")) {
-    // Reject malformed token shapes before reading token lengths or allocating the DP matrix.
-    return { cursor: start, cells: [] as (Cell | undefined)[], cost: 1e9 };
   }
   if (heard.length > MAX_HEARD_WORDS ||
       heard.some(word => word.length > MAX_HEARD_TOKEN_CHARS) ||
