@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeArabic, wordCost, costState, alignFrom, emptyTrack,
-  readFinal, endSpeech, startSpeech, readResults, takeSpeech,
+  readFinal, endSpeech, startSpeech, readResults, takeSpeech, pendingWords,
 } from "../src/recitation/matching.ts";
 
 test("normalizes Arabic diacritics and dagger alif without changing the base word", () => {
@@ -214,4 +214,43 @@ test("malformed heard input is rejected even when the cursor is already at the e
   assert.equal(result.cursor, 1);
   assert.deepEqual(result.cells, []);
   assert.equal(result.cost, 1e9);
+});
+
+test("malformed browser recognition entries are ignored without becoming words", () => {
+  assert.deepEqual(readResults(null), []);
+  const parsed = readResults([
+    null,
+    Object.assign([
+      { transcript: 42, confidence: 1 },
+      { transcript: "الحمد", confidence: 1.5 },
+    ], { isFinal: true }),
+  ]);
+  assert.deepEqual(parsed[0], { alts: [], confidences: [], isFinal: false });
+  assert.deepEqual(parsed[1], { alts: ["الحمد"], confidences: [undefined], isFinal: true });
+});
+
+test("malformed pending result objects hide the provisional overlay safely", () => {
+  const speech = startSpeech(emptyTrack(1));
+  speech.results = [null];
+  assert.deepEqual(pendingWords(["الحمد"], speech), []);
+});
+
+test("malformed final result entries do not crash or advance the Quran cursor", () => {
+  const track = emptyTrack(1);
+  const event = takeSpeech(["الحمد"], track, startSpeech(track), [null]);
+  assert.equal(event.track.cursor, 0);
+  assert.deepEqual(event.track.states, [undefined]);
+  assert.deepEqual(event.view.states, [undefined]);
+});
+
+test("session end skips malformed result entries and only commits valid final results", () => {
+  const track = emptyTrack(1);
+  const speech = {
+    from: 0,
+    done: 0,
+    results: [null, { alts: ["الحمد"], confidences: [undefined], isFinal: true }],
+  };
+  const ended = endSpeech(["الحمد"], track, speech);
+  assert.equal(ended.cursor, 1);
+  assert.equal(ended.states[0], "ok");
 });

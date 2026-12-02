@@ -34,17 +34,35 @@ export function weightedDistance(a: string, b: string) {
 
 export type Heard = { alts: string[]; confidences: (number | undefined)[]; isFinal: boolean };
 
-// The recognizer's result list as plain data.
+const MAX_RECOGNIZER_ALTERNATIVES = 5;
+
+function isHeardResult(value: unknown): value is Heard {
+  if (!value || typeof value !== "object") return false;
+  const result = value as { alts?: unknown; confidences?: unknown; isFinal?: unknown };
+  return Array.isArray(result.alts) &&
+    Array.isArray(result.confidences) &&
+    typeof result.isFinal === "boolean" &&
+    result.alts.every((alternative: unknown) => typeof alternative === "string");
+}
+
+// The recognizer's result list as plain data. Browser result objects are treated as untrusted input.
 export function readResults(list: any): Heard[] {
   const out: Heard[] = [];
+  if (!list || typeof list.length !== "number" || !Number.isSafeInteger(list.length) || list.length < 0) return out;
   for (let i = 0; i < list.length; i++) {
+    const result = list[i];
+    if (!result || typeof result.length !== "number" || !Number.isSafeInteger(result.length) || result.length < 0) {
+      // Preserve the recognizer result index, but never let a malformed entry become a final word.
+      out.push({ alts: [], confidences: [], isFinal: false });
+      continue;
+    }
     const alts: string[] = [];
     const confidences: (number | undefined)[] = [];
-    for (let j = 0; j < list[i].length; j++) {
-      const alternative = list[i][j];
-      const t = alternative?.transcript;
-      if (t) {
-        alts.push(t);
+    for (let j = 0; j < Math.min(result.length, MAX_RECOGNIZER_ALTERNATIVES); j++) {
+      const alternative = result[j];
+      const transcript = alternative?.transcript;
+      if (typeof transcript === "string" && transcript.length > 0) {
+        alts.push(transcript);
         const confidence = alternative?.confidence;
         // Some browsers omit confidence or report an invalid value. Never invent one.
         confidences.push(typeof confidence === "number" && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1
@@ -52,7 +70,7 @@ export function readResults(list: any): Heard[] {
           : undefined);
       }
     }
-    out.push({ alts, confidences, isFinal: !!list[i].isFinal });
+    out.push({ alts, confidences, isFinal: !!result.isFinal });
   }
   return out;
 }
@@ -219,15 +237,13 @@ const MAX_PENDING_ALTERNATIVES = 5;
 const MAX_PENDING_TEXT_CHARS = 512;
 
 export function pendingWords(expected: string[], speech: Speech) {
-  if (!Array.isArray(speech.results) || !Number.isFinite(speech.done)) return [];
+  if (!speech || typeof speech !== "object" || !Array.isArray(speech.results) || !Number.isFinite(speech.done)) return [];
   const done = Math.max(0, Math.min(Math.floor(speech.done), speech.results.length));
   if (speech.results.length - done > MAX_PENDING_RESULTS) return [];
   const pending = speech.results.slice(done);
   if (pending.some(result =>
-    !Array.isArray(result.alts) ||
-    result.alts.slice(0, MAX_PENDING_ALTERNATIVES).some(alt =>
-      typeof alt !== "string" || alt.length > MAX_PENDING_TEXT_CHARS
-    )
+    !isHeardResult(result) ||
+    result.alts.slice(0, MAX_PENDING_ALTERNATIVES).some(alt => alt.length > MAX_PENDING_TEXT_CHARS)
   )) return [];
   const choice = pending.map(() => 0);
   const wordsOf = (k: number, c: number) => {
@@ -287,13 +303,16 @@ export function viewOf(expected: string[], track: Track, speech: Speech): Track 
 
 // One event of a recognizer session: final results are read into the track, and the view is what is shown now.
 export function takeSpeech(expected: string[], track: Track, speech: Speech, results: Heard[]) {
+  const safeResults = Array.isArray(results) ? results : [];
   let t = track;
-  let done = speech.done;
-  while (done < results.length && results[done].isFinal) {
-    t = readFinal(expected, t, results[done].alts, results[done].confidences);
+  let done = Number.isFinite(speech?.done)
+    ? Math.max(0, Math.min(Math.floor(speech.done), safeResults.length))
+    : 0;
+  while (done < safeResults.length && isHeardResult(safeResults[done]) && safeResults[done].isFinal) {
+    t = readFinal(expected, t, safeResults[done].alts, safeResults[done].confidences);
     done++;
   }
-  const next: Speech = { from: t.cursor, done, results };
+  const next: Speech = { from: t.cursor, done, results: safeResults };
   return { track: t, speech: next, view: viewOf(expected, t, next) };
 }
 
@@ -301,10 +320,12 @@ export function takeSpeech(expected: string[], track: Track, speech: Speech, res
 // Interim hypotheses are unstable and can change or disappear after a pause; treating them as
 // final here can paint a correct word as wrong just because Chrome stopped listening mid-word.
 export function endSpeech(expected: string[], track: Track, speech: Speech): Track {
+  if (!speech || !Array.isArray(speech.results) || !Number.isFinite(speech.done)) return track;
   let t = track;
-  for (let k = speech.done; k < speech.results.length; k++) {
+  const done = Math.max(0, Math.min(Math.floor(speech.done), speech.results.length));
+  for (let k = done; k < speech.results.length; k++) {
     const result = speech.results[k];
-    if (!result.isFinal) continue;
+    if (!isHeardResult(result) || !result.isFinal) continue;
     t = readFinal(expected, t, result.alts, result.confidences);
   }
   return t;
