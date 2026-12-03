@@ -35,6 +35,9 @@ export function weightedDistance(a: string, b: string) {
 export type Heard = { alts: string[]; confidences: (number | undefined)[]; isFinal: boolean };
 
 const MAX_RECOGNIZER_ALTERNATIVES = 5;
+// A single surah can produce thousands of cumulative word results; cap malformed or runaway lists
+// before iterating them while leaving room for the longest surah in one recognition session.
+const MAX_RECOGNIZER_RESULTS = 8192;
 
 function isHeardResult(value: unknown): value is Heard {
   if (!value || typeof value !== "object") return false;
@@ -48,7 +51,8 @@ function isHeardResult(value: unknown): value is Heard {
 // The recognizer's result list as plain data. Browser result objects are treated as untrusted input.
 export function readResults(list: any): Heard[] {
   const out: Heard[] = [];
-  if (!list || typeof list.length !== "number" || !Number.isSafeInteger(list.length) || list.length < 0) return out;
+  if (!list || typeof list.length !== "number" || !Number.isSafeInteger(list.length) ||
+      list.length < 0 || list.length > MAX_RECOGNIZER_RESULTS) return out;
   for (let i = 0; i < list.length; i++) {
     const result = list[i];
     if (!result || typeof result.length !== "number" || !Number.isSafeInteger(result.length) || result.length < 0) {
