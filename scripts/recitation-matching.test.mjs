@@ -254,3 +254,17 @@ test("session end skips malformed result entries and only commits valid final re
   assert.equal(ended.cursor, 1);
   assert.equal(ended.states[0], "ok");
 });
+
+
+test("excessive cumulative recognizer result lists are rejected before iteration", () => {
+  let indexed = false;
+  const list = {
+    length: 8193,
+    get 0() {
+      indexed = true;
+      throw new Error("oversized result list must not be iterated");
+    },
+  };
+  assert.deepEqual(readResults(list), []);
+  assert.equal(indexed, false);
+});
