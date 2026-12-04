@@ -268,3 +268,17 @@ test("excessive cumulative recognizer result lists are rejected before iteration
   assert.deepEqual(readResults(list), []);
   assert.equal(indexed, false);
 });
+
+
+test("a malformed cumulative result is skipped so a later valid final result can commit", () => {
+  const expected = ["الحمد", "لله"];
+  const track = emptyTrack(2);
+  const event = takeSpeech(expected, track, startSpeech(track), [
+    null,
+    { alts: ["الحمد"], confidences: [undefined], isFinal: true },
+  ]);
+  assert.equal(event.speech.done, 2);
+  assert.equal(event.track.cursor, 1);
+  assert.equal(event.track.states[0], "ok");
+  assert.equal(event.track.states[1], undefined);
+});
