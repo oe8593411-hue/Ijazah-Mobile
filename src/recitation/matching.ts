@@ -312,8 +312,16 @@ export function takeSpeech(expected: string[], track: Track, speech: Speech, res
   let done = Number.isFinite(speech?.done)
     ? Math.max(0, Math.min(Math.floor(speech.done), safeResults.length))
     : 0;
-  while (done < safeResults.length && isHeardResult(safeResults[done]) && safeResults[done].isFinal) {
-    t = readFinal(expected, t, safeResults[done].alts, safeResults[done].confidences);
+  while (done < safeResults.length) {
+    const result = safeResults[done];
+    // A malformed cumulative entry must not block later valid final results forever.
+    // Skip its slot without committing anything or advancing the Quran word cursor.
+    if (!isHeardResult(result)) {
+      done++;
+      continue;
+    }
+    if (!result.isFinal) break;
+    t = readFinal(expected, t, result.alts, result.confidences);
     done++;
   }
   const next: Speech = { from: t.cursor, done, results: safeResults };
