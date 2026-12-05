@@ -282,3 +282,25 @@ test("a malformed cumulative result is skipped so a later valid final result can
   assert.equal(event.track.states[0], "ok");
   assert.equal(event.track.states[1], undefined);
 });
+
+
+test("browser recognition parsing skips oversized transcripts without retaining them", () => {
+  const list = [Object.assign([
+    { transcript: "ا".repeat(4097), confidence: 0.99 },
+    { transcript: "الحمد", confidence: 0.8 },
+  ], { isFinal: true })];
+  const parsed = readResults(list);
+  assert.deepEqual(parsed[0].alts, ["الحمد"]);
+  assert.deepEqual(parsed[0].confidences, [0.8]);
+});
+
+test("browser recognition parsing enforces a cumulative retained-text budget", () => {
+  const list = [Object.assign([
+    { transcript: "ا".repeat(4096), confidence: 0.9 },
+    { transcript: "ب".repeat(4096), confidence: 0.8 },
+    { transcript: "الحمد", confidence: 0.7 },
+  ], { isFinal: true })];
+  const parsed = readResults(list);
+  assert.deepEqual(parsed[0].alts, ["ا".repeat(4096), "ب".repeat(4096)]);
+  assert.deepEqual(parsed[0].confidences, [0.9, 0.8]);
+});
