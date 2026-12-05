@@ -295,12 +295,14 @@ test("browser recognition parsing skips oversized transcripts without retaining 
 });
 
 test("browser recognition parsing enforces a cumulative retained-text budget", () => {
-  const list = [Object.assign([
-    { transcript: "ا".repeat(4096), confidence: 0.9 },
-    { transcript: "ب".repeat(4096), confidence: 0.8 },
-    { transcript: "الحمد", confidence: 0.7 },
-  ], { isFinal: true })];
+  const list = Array.from({ length: 4 }, (_, group) => Object.assign(
+    Array.from({ length: 5 }, (_, index) => ({
+      transcript: String.fromCharCode(0x627 + group * 5 + index).repeat(4096),
+      confidence: 0.9,
+    })),
+    { isFinal: true },
+  ));
   const parsed = readResults(list);
-  assert.deepEqual(parsed[0].alts, ["ا".repeat(4096), "ب".repeat(4096)]);
-  assert.deepEqual(parsed[0].confidences, [0.9, 0.8]);
+  assert.deepEqual(parsed.map(result => result.alts.length), [5, 5, 5, 1]);
+  assert.equal(parsed.flatMap(result => result.alts).reduce((total, text) => total + text.length, 0), 65536);
 });
