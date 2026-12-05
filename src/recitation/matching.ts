@@ -35,9 +35,11 @@ export function weightedDistance(a: string, b: string) {
 export type Heard = { alts: string[]; confidences: (number | undefined)[]; isFinal: boolean };
 
 const MAX_RECOGNIZER_ALTERNATIVES = 5;
-// A single surah can produce thousands of cumulative word results; cap malformed or runaway lists
-// before iterating them while leaving room for the longest surah in one recognition session.
+// Bound retained transcript text as well as result count: browser recognition objects are untrusted,
+// and a modest number of enormous transcript strings could otherwise remain in session state.
 const MAX_RECOGNIZER_RESULTS = 8192;
+const MAX_RECOGNIZER_TRANSCRIPT_CHARS = 4096;
+const MAX_RECOGNIZER_TOTAL_TEXT_CHARS = 65536;
 
 function isHeardResult(value: unknown): value is Heard {
   if (!value || typeof value !== "object") return false;
@@ -53,6 +55,7 @@ export function readResults(list: any): Heard[] {
   const out: Heard[] = [];
   if (!list || typeof list.length !== "number" || !Number.isSafeInteger(list.length) ||
       list.length < 0 || list.length > MAX_RECOGNIZER_RESULTS) return out;
+  let retainedTextChars = 0;
   for (let i = 0; i < list.length; i++) {
     const result = list[i];
     if (!result || typeof result.length !== "number" || !Number.isSafeInteger(result.length) || result.length < 0) {
@@ -65,8 +68,11 @@ export function readResults(list: any): Heard[] {
     for (let j = 0; j < Math.min(result.length, MAX_RECOGNIZER_ALTERNATIVES); j++) {
       const alternative = result[j];
       const transcript = alternative?.transcript;
-      if (typeof transcript === "string" && transcript.length > 0) {
+      if (typeof transcript === "string" && transcript.length > 0 &&
+          transcript.length <= MAX_RECOGNIZER_TRANSCRIPT_CHARS &&
+          retainedTextChars + transcript.length <= MAX_RECOGNIZER_TOTAL_TEXT_CHARS) {
         alts.push(transcript);
+        retainedTextChars += transcript.length;
         const confidence = alternative?.confidence;
         // Some browsers omit confidence or report an invalid value. Never invent one.
         confidences.push(typeof confidence === "number" && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1
