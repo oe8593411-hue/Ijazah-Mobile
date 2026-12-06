@@ -235,6 +235,12 @@ test("malformed pending result objects hide the provisional overlay safely", () 
   assert.deepEqual(pendingWords(["الحمد"], speech), []);
 });
 
+test("sparse alternative arrays are rejected before provisional rendering", () => {
+  const speech = startSpeech(emptyTrack(1));
+  speech.results = [{ alts: new Array(1), confidences: [], isFinal: false }];
+  assert.deepEqual(pendingWords(["الحمد"], speech), []);
+});
+
 test("malformed final result entries do not crash or advance the Quran cursor", () => {
   const track = emptyTrack(1);
   const event = takeSpeech(["الحمد"], track, startSpeech(track), [null]);
