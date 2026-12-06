@@ -45,9 +45,10 @@ function isHeardResult(value: unknown): value is Heard {
   if (!value || typeof value !== "object") return false;
   const result = value as { alts?: unknown; confidences?: unknown; isFinal?: unknown };
   return Array.isArray(result.alts) &&
+    result.alts.length <= MAX_RECOGNIZER_ALTERNATIVES &&
     Array.isArray(result.confidences) &&
     typeof result.isFinal === "boolean" &&
-    result.alts.every((alternative: unknown) => typeof alternative === "string");
+    Array.from(result.alts).every((alternative: unknown) => typeof alternative === "string");
 }
 
 // The recognizer's result list as plain data. Browser result objects are treated as untrusted input.
