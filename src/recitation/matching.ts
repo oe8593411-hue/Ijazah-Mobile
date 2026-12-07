@@ -301,6 +301,9 @@ export function applyAlignment(track: Track, from: number, r: { cursor: number; 
 // What the session shows now: the track with the words still changing on top. The newest word of a result
 // still being said waits until it settles.
 export function viewOf(expected: string[], track: Track, speech: Speech): Track {
+  // Public callers may still hold a stale recognizer object after teardown. Never dereference
+  // its result list until the session shape has been validated.
+  if (!speech || typeof speech !== "object" || !Array.isArray(speech.results)) return track;
   const words = pendingWords(expected, speech);
   let r = alignFrom(expected, speech.from, words);
   const last = speech.results[speech.results.length - 1];
@@ -314,6 +317,13 @@ export function viewOf(expected: string[], track: Track, speech: Speech): Track 
 
 // One event of a recognizer session: final results are read into the track, and the view is what is shown now.
 export function takeSpeech(expected: string[], track: Track, speech: Speech, results: Heard[]) {
+  // A late browser event can arrive after the session has been torn down. Fail closed instead
+  // of dereferencing a missing session or accidentally applying that event to a new session.
+  if (!speech || typeof speech !== "object" || !Array.isArray(speech.results) ||
+      !Number.isFinite(speech.from) || !Number.isFinite(speech.done)) {
+    const idle = startSpeech(track);
+    return { track, speech: idle, view: track };
+  }
   const safeResults = Array.isArray(results) ? results : [];
   let t = track;
   let done = Number.isFinite(speech?.done)
