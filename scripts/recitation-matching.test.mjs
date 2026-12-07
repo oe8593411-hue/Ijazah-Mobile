@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeArabic, wordCost, costState, alignFrom, emptyTrack,
-  readFinal, endSpeech, startSpeech, readResults, takeSpeech, pendingWords,
+  readFinal, endSpeech, startSpeech, readResults, takeSpeech, pendingWords, viewOf,
 } from "../src/recitation/matching.ts";
 
 test("normalizes Arabic diacritics and dagger alif without changing the base word", () => {
@@ -311,4 +311,24 @@ test("browser recognition parsing enforces a cumulative retained-text budget", (
   const parsed = readResults(list);
   assert.deepEqual(parsed.map(result => result.alts.length), [5, 5, 5, 1]);
   assert.equal(parsed.flatMap(result => result.alts).reduce((total, text) => total + text.length, 0), 65536);
+});
+
+
+test("late speech events after teardown fail closed without applying recognizer results", () => {
+  const expected = ["الحمد"];
+  const track = emptyTrack(1);
+  const event = takeSpeech(expected, track, null, [
+    { alts: ["الحمد"], confidences: [undefined], isFinal: true },
+  ]);
+  assert.equal(event.track, track);
+  assert.equal(event.speech.from, 0);
+  assert.equal(event.speech.done, 0);
+  assert.deepEqual(event.track.states, [undefined]);
+  assert.deepEqual(event.view.states, [undefined]);
+});
+
+test("viewOf safely ignores a stale or missing speech session", () => {
+  const track = emptyTrack(1);
+  assert.equal(viewOf(["الحمد"], track, null), track);
+  assert.equal(viewOf(["الحمد"], track, { from: 0, done: 0 }), track);
 });
