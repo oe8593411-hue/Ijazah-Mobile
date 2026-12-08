@@ -120,17 +120,22 @@ export default function Recite() {
 
   // Load the verified Hafs text for the whole surah; the chosen ayah is only the starting point.
   useEffect(() => {
+    let cancelled = false;
+    setReady(false);
     import("../src/quran/verified-corpus.json").then((m) => {
+      if (cancelled) return;
       const corpus = m.default as { ayahs: { surah: number; ayah: number; text: string }[] };
       const hits = corpus.ayahs.filter(x => x.surah === surahNumber);
       if (hits.length) {
         setReferenceText(hits.map(x => x.text + ` ﴿${x.ayah}﴾`).join(" "));
         setReady(true);
       }
-    }).catch(() => setNotice("تعذّر تحميل المصحف داخل التطبيق."));
+    }).catch(() => {
+      if (!cancelled) setNotice("تعذّر تحميل المصحف داخل التطبيق.");
+    });
     setFinished(false);
     setView(null);
-    clearReading();
+    return () => { cancelled = true; };
   }, [surahNumber]);
 
   const tokens = useMemo(() => referenceText.split(/\s+/u).filter(Boolean), [referenceText]);
@@ -166,6 +171,16 @@ export default function Recite() {
   useEffect(() => {
     expectedRef.current = readable.map(i => wordInfo[i].norm);
   }, [readable, wordInfo]);
+
+  // Reset the track only after the new verified word list has been committed to expectedRef.
+  // The corpus import resolves asynchronously; clearing inside its promise used the previous
+  // surah's word count and could leave the new track with a stale state-array length.
+  useEffect(() => {
+    if (!ready) return;
+    trackRef.current = emptyTrack(expectedRef.current.length);
+    peakRef.current = 0;
+    sessionRef.current = null;
+  }, [readable, ready]);
 
   const columnWidth = Math.min(screenWidth, COLUMN_MAX) - 40;
   // The width the column really has once laid out, so the lines fill exactly what is shown.
