@@ -388,6 +388,7 @@ export default function Recite() {
         r.start();
       } catch {
         openRef.current = false;
+        recognitionRef.current = null;
         activeRecognitionIdRef.current = null;
         sessionRef.current = null;
         listeningRef.current = false;
