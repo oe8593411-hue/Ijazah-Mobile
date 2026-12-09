@@ -34,6 +34,11 @@ export function weightedDistance(a: string, b: string) {
 
 export type Heard = { alts: string[]; confidences: (number | undefined)[]; isFinal: boolean };
 
+// Ignore recognizer callbacks unless they belong to the currently active browser session.
+export function isCurrentSpeechSession(activeId: number | null, eventId: number) {
+  return Number.isSafeInteger(eventId) && activeId === eventId;
+}
+
 const MAX_RECOGNIZER_ALTERNATIVES = 5;
 // Bound retained transcript text as well as result count: browser recognition objects are untrusted,
 // and a modest number of enormous transcript strings could otherwise remain in session state.
