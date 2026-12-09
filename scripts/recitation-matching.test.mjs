@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeArabic, wordCost, costState, alignFrom, emptyTrack,
-  readFinal, endSpeech, startSpeech, readResults, takeSpeech, pendingWords, viewOf,
+  readFinal, endSpeech, startSpeech, readResults, takeSpeech, pendingWords, viewOf, isCurrentSpeechSession,
 } from "../src/recitation/matching.ts";
 
 test("normalizes Arabic diacritics and dagger alif without changing the base word", () => {
@@ -314,8 +314,7 @@ test("browser recognition parsing enforces a cumulative retained-text budget", (
 });
 
 
-test("recognizer callbacks are accepted only for the active session id", async () => {
-  const { isCurrentSpeechSession } = await import("../src/recitation/matching.ts");
+test("recognizer callbacks are accepted only for the active session id", () => {
   assert.equal(isCurrentSpeechSession(12, 12), true);
   assert.equal(isCurrentSpeechSession(13, 12), false);
   assert.equal(isCurrentSpeechSession(null, 12), false);
