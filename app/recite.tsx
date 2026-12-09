@@ -7,7 +7,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 import { SURAHS } from "../src/quran/surahs";
 import MUSHAF_PAGES from "../src/quran/mushaf-pages.json";
-import { normalizeArabic, type WordState, readResults, type Track, emptyTrack, type Speech, startSpeech, takeSpeech, endSpeech } from "../src/recitation/matching";
+import { normalizeArabic, type WordState, readResults, type Track, emptyTrack, type Speech, startSpeech, takeSpeech, endSpeech, isCurrentSpeechSession } from "../src/recitation/matching";
 import { usePreferences } from "../src/preferences";
 
 const DARK_COLORS = {
@@ -103,6 +103,8 @@ export default function Recite() {
   const peakRef = useRef(0);                                    // the furthest word reached: the shown place never steps back
   const sessionRef = useRef<{ id: number; speech: Speech } | null>(null); // the recognizer session that is running
   const sessionCountRef = useRef(0);
+  const activeRecognitionIdRef = useRef<number | null>(null);
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openRef = useRef(false);                               // a session has started and not ended yet
   const listeningRef = useRef(false);
   const idleRestartsRef = useRef(0);
@@ -135,7 +137,12 @@ export default function Recite() {
     });
     setFinished(false);
     setView(null);
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      // A recognizer belongs to the surah that created it. Stop it before a new
+      // reference can become active, so late events cannot be aligned to new text.
+      stopListening();
+    };
   }, [surahNumber]);
 
   const tokens = useMemo(() => referenceText.split(/\s+/u).filter(Boolean), [referenceText]);
@@ -301,6 +308,10 @@ export default function Recite() {
   // ---------- Live word recognition (browser) ----------
 
   function startListening() {
+    if (restartTimerRef.current !== null) {
+      clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
     const g = globalThis as any;
     const Cls = g.SpeechRecognition || g.webkitSpeechRecognition;
     if (!Cls) {
@@ -318,9 +329,11 @@ export default function Recite() {
         r.interimResults = true;
         r.maxAlternatives = 3;
         const id = ++sessionCountRef.current;
+        activeRecognitionIdRef.current = id;
         sessionRef.current = { id, speech: startSpeech(trackRef.current) };
         openRef.current = true;
         r.onresult = (e: any) => {
+          if (!isCurrentSpeechSession(activeRecognitionIdRef.current, id)) return;
           const session = sessionRef.current;
           if (!session || session.id !== id) return; // a session that was dropped
           const n = takeSpeech(expectedRef.current, trackRef.current, session.speech, readResults(e.results));
@@ -332,13 +345,23 @@ export default function Recite() {
           setView(cursor === n.view.cursor ? n.view : { ...n.view, cursor });
         };
         r.onerror = (e: any) => {
+          if (!isCurrentSpeechSession(activeRecognitionIdRef.current, id)) return;
           if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
             listeningRef.current = false;
+            if (restartTimerRef.current !== null) {
+              clearTimeout(restartTimerRef.current);
+              restartTimerRef.current = null;
+            }
             setNotice("تعذّر التعرّف على الصوت. تأكد من إذن الميكروفون.");
           }
         };
         r.onend = () => {
+          // A delayed onend from an older recognizer must not unlock or restart
+          // over a newer recognizer session.
+          if (!isCurrentSpeechSession(activeRecognitionIdRef.current, id)) return;
+          activeRecognitionIdRef.current = null;
           openRef.current = false;
+          if (recognitionRef.current === r) recognitionRef.current = null;
           const session = sessionRef.current;
           if (session && session.id === id) {
             // What the session still held is read as it is, even when the page has stopped listening.
@@ -356,12 +379,16 @@ export default function Recite() {
             setNotice("توقّف التعرّف على الصوت. اضغط الميكروفون تاني.");
             return;
           }
-          setTimeout(() => { if (listeningRef.current && !openRef.current) launch(); }, 100);
+          restartTimerRef.current = setTimeout(() => {
+            restartTimerRef.current = null;
+            if (listeningRef.current && !openRef.current) launch();
+          }, 100);
         };
-        r.start();
         recognitionRef.current = r;
+        r.start();
       } catch {
         openRef.current = false;
+        activeRecognitionIdRef.current = null;
         sessionRef.current = null;
         listeningRef.current = false;
         setNotice("تعذّر تشغيل التعرّف على الصوت في هذا المتصفح.");
@@ -373,8 +400,15 @@ export default function Recite() {
 
   function stopListening() {
     listeningRef.current = false;
-    try { recognitionRef.current?.stop?.(); } catch {}
+    if (restartTimerRef.current !== null) {
+      clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
+    const recognizer = recognitionRef.current;
     recognitionRef.current = null;
+    // Keep the active session id until its onend event releases the recognizer lock;
+    // this lets a quick resume wait for the old session to finish instead of racing it.
+    try { recognizer?.stop?.(); } catch {}
   }
 
   async function analyzeRecording(uri: string | undefined) {
