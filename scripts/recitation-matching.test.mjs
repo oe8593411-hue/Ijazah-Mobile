@@ -314,6 +314,14 @@ test("browser recognition parsing enforces a cumulative retained-text budget", (
 });
 
 
+test("recognizer callbacks are accepted only for the active session id", async () => {
+  const { isCurrentSpeechSession } = await import("../src/recitation/matching.ts");
+  assert.equal(isCurrentSpeechSession(12, 12), true);
+  assert.equal(isCurrentSpeechSession(13, 12), false);
+  assert.equal(isCurrentSpeechSession(null, 12), false);
+  assert.equal(isCurrentSpeechSession(12, 12.5), false);
+});
+
 test("late speech events after teardown fail closed without applying recognizer results", () => {
   const expected = ["الحمد"];
   const track = emptyTrack(1);
