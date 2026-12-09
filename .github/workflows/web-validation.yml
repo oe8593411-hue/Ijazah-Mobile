@@ -23,7 +23,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Check Expo configuration
         run: npx expo-doctor
       - name: Verify recitation safety invariants
