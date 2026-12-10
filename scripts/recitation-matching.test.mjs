@@ -339,3 +339,12 @@ test("viewOf safely ignores a stale or missing speech session", () => {
   assert.equal(viewOf(["الحمد"], track, null), track);
   assert.equal(viewOf(["الحمد"], track, { from: 0, done: 0 }), track);
 });
+
+
+test("sparse heard-token arrays are rejected without throwing or advancing the Quran cursor", () => {
+  const heard = new Array(1);
+  const result = alignFrom(["الحمد"], 0, heard);
+  assert.equal(result.cursor, 0);
+  assert.deepEqual(result.cells, []);
+  assert.equal(result.cost, 1e9);
+});
