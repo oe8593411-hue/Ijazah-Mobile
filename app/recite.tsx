@@ -75,7 +75,7 @@ export default function Recite() {
   const { dark } = usePreferences();
   const C = dark ? DARK_COLORS : LIGHT_COLORS;
   const s = useMemo(() => createStyles(C), [dark]);
-  const params = useLocalSearchParams<{ surah?: string; ayah?: string; scope?: string }>();
+  const params = useLocalSearchParams<{ surah?: string; ayah?: string; scope?: string; hidden?: string }>();
   const surahNumber = Math.max(1, Math.min(114, Number(params.surah) || 1));
   const startAyah = Math.max(1, Number(params.ayah) || 1);
   const fullSurahMode = params.scope === "surah";
