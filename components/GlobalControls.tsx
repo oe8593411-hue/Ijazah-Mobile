@@ -1,10 +1,18 @@
 import { useState } from "react";
+import { router, useLocalSearchParams, usePathname } from "expo-router";
+import { SURAHS } from "../src/quran/surahs";
 import { Image, Modal, StyleSheet } from "react-native";
 import { ThemePressable as Pressable, ThemeScrollView as ScrollView, ThemeText as Text, ThemeView as View } from "./ThemePrimitives";
 import { APP_LANGUAGES, usePreferences } from "../src/preferences";
 
 export default function GlobalControls() {
   const { language, setLanguage, dark, setDark } = usePreferences();
+  const pathname = usePathname();
+  const params = useLocalSearchParams<{ surah?: string; hidden?: string }>();
+  const isRecite = pathname === "/recite";
+  const currentSurah = Math.max(1, Math.min(114, Number(params.surah) || 1));
+  const surahName = SURAHS.find((item) => item.number === currentSurah)?.nameAr || "التسميع";
+  const hidden = params.hidden === "true";
   const [languagePickerVisible, setLanguagePickerVisible] = useState(false);
   const chosen = APP_LANGUAGES.find((item) => item.code === language) || APP_LANGUAGES[0];
   const bg = dark ? "#0D2238" : "#FFFFFF";
@@ -21,6 +29,19 @@ export default function GlobalControls() {
             <Text style={[s.subtitle, { color: dark ? "#A8D8EF" : "#788BA0" }]}>القرآن الكريم</Text>
           </View>
         </View>
+        {isRecite && (
+          <View style={s.reciteTools}>
+            <Text style={[s.reciteTitle, { color: ink }]} numberOfLines={1}>سورة {surahName}</Text>
+            <View style={[s.reciteSegment, { backgroundColor: dark ? "#102B43" : "#EAF0F5", borderColor: border }]}>
+              <Pressable onPress={() => router.setParams({ hidden: "false" })} style={[s.reciteOption, !hidden && { backgroundColor: dark ? "#244B68" : "#FFFFFF" }]}>
+                <Text style={[s.reciteOptionText, { color: !hidden ? ink : (dark ? "#A9B9C9" : "#64748B") }]}>الآيات</Text>
+              </Pressable>
+              <Pressable onPress={() => router.setParams({ hidden: "true" })} style={[s.reciteOption, hidden && { backgroundColor: dark ? "#244B68" : "#FFFFFF" }]}>
+                <Text style={[s.reciteOptionText, { color: hidden ? ink : (dark ? "#A9B9C9" : "#64748B") }]}>مخفية</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
         <View style={s.actions}>
           <Pressable accessibilityRole="button" accessibilityLabel="اختيار اللغة" onPress={() => setLanguagePickerVisible(true)} style={[s.button, { backgroundColor: dark ? "#163752" : "#F1F7FB", borderColor: border }]}>
             <Text style={[s.buttonText, { color: ink }]}>{chosen.native}⌄</Text>
@@ -79,6 +100,11 @@ const s = StyleSheet.create({
   logoImage: { width: 42, height: 42, borderRadius: 12 },
   brandName: { fontSize: 14, fontWeight: "900" },
   subtitle: { fontSize: 10, marginTop: 2 },
+  reciteTools: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0, justifyContent: "center" },
+  reciteTitle: { fontSize: 13, fontWeight: "800", maxWidth: 120 },
+  reciteSegment: { flexDirection: "row", alignItems: "center", padding: 3, borderRadius: 14, borderWidth: 1, gap: 2 },
+  reciteOption: { paddingHorizontal: 9, paddingVertical: 7, borderRadius: 10 },
+  reciteOptionText: { fontSize: 11, fontWeight: "800" },
   actions: { flexDirection: "row", alignItems: "center", gap: 7 },
   button: { minHeight: 38, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", maxWidth: 145 },
   themeSwitch: { flexDirection: "row", alignItems: "center", padding: 3, borderRadius: 15, borderWidth: 1, gap: 2 },
