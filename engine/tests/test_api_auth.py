@@ -93,6 +93,24 @@ class RuleCheckValidationTests(unittest.TestCase):
             api.validate_rule_checks([{}] * 501, reference_word_count=4)
 
 
+    def test_rule_check_json_is_parsed_within_the_explicit_size_limit(self):
+        self.assertEqual(api.parse_rule_checks('[{"ruleId":"qalqalah","wordIndex":1}]'), [
+            {"ruleId": "qalqalah", "wordIndex": 1}
+        ])
+
+    def test_oversized_rule_check_json_is_rejected_before_json_parsing(self):
+        raw = " " * (api.MAX_RULE_CHECKS_JSON_CHARS + 1)
+        with patch.object(api.json, "loads", side_effect=AssertionError("must not parse oversized input")):
+            with self.assertRaises(HTTPException) as ctx:
+                api.parse_rule_checks(raw)
+        self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_malformed_rule_check_json_returns_client_error(self):
+        with self.assertRaises(HTTPException) as ctx:
+            api.parse_rule_checks("{")
+        self.assertEqual(ctx.exception.status_code, 400)
+
+
 class CandidateScoringContractTests(unittest.TestCase):
     def test_scored_finding_returns_one_based_word_index_for_app_adapter(self):
         import numpy as np
