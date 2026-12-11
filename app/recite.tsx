@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, useWindowDimensions } from "react-native";
+import { Modal, Platform, StyleSheet, useWindowDimensions } from "react-native";
 import { ThemePressable as Pressable } from "../components/ThemePrimitives";
 import { ThemeView as View, ThemeText as Text, ThemeScrollView as ScrollView } from "../components/ThemePrimitives";
 import { StatusBar } from "expo-status-bar";
@@ -75,7 +75,7 @@ export default function Recite() {
   const { dark } = usePreferences();
   const C = dark ? DARK_COLORS : LIGHT_COLORS;
   const s = useMemo(() => createStyles(C), [dark]);
-  const params = useLocalSearchParams<{ surah?: string; ayah?: string; scope?: string }>();
+  const params = useLocalSearchParams<{ surah?: string; ayah?: string; scope?: string; hidden?: string }>();
   const surahNumber = Math.max(1, Math.min(114, Number(params.surah) || 1));
   const startAyah = Math.max(1, Number(params.ayah) || 1);
   const fullSurahMode = params.scope === "surah";
@@ -84,7 +84,8 @@ export default function Recite() {
 
   const [referenceText, setReferenceText] = useState("");
   const [ready, setReady] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const hidden = params.hidden === "true";
+  const [colorLegendVisible, setColorLegendVisible] = useState(false);
   const [view, setView] = useState<Track | null>(null); // what is shown: the words read so far
   const [finished, setFinished] = useState(false);
   const [notice, setNotice] = useState("");
@@ -279,13 +280,6 @@ export default function Recite() {
     });
     if (tracked.cursor < readable.length) cursorToken = readable[tracked.cursor];
   }
-  const counts = { ok: 0, unsure: 0, bad: 0, skipped: 0 };
-  Object.values(byToken).forEach(v => { counts[v.state]++; });
-  const notReached = readable.length - counts.ok - counts.unsure - counts.bad - counts.skipped;
-  const needReview = readable
-    .filter(i => byToken[i] && (byToken[i].state === "bad" || byToken[i].state === "skipped"))
-    .slice(0, 8);
-  const progress = readable.length && tracked ? Math.min(1, tracked.cursor / readable.length) : 0;
 
   // One word of the verses (or of the header), colored by what the reader has said so far.
   const renderWord = (i: number) => {
@@ -502,37 +496,18 @@ export default function Recite() {
     router.replace({ pathname: "/recite", params: { surah: String(n), ayah: "1", scope: "surah" } });
   }
 
-  const seconds = Math.floor((state.durationMillis || 0) / 1000);
-  const timer = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
   const restartDisabled = recording || (!finished && !(view && view.cursor > 0));
-
-  let status = startAyah > 1 ? `ابدأ من الآية ${startAyah} • اضغط الميكروفون` : "اضغط الميكروفون وابدأ التسميع";
-  const done = readable.length > 0 && trackRef.current.cursor >= readable.length;
-  if (recording) status = `● ${timer} • جارٍ الاستماع… اضغط للإيقاف المؤقت`;
-  else if (finished) status = done ? "انتهى التسميع" : "متوقّف مؤقتًا • اضغط الميكروفون للمتابعة";
 
   return (
     <View style={s.root}>
       <StatusBar style={dark ? "light" : "dark"} />
 
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.backButton}><Text style={s.back}>›</Text></Pressable>
-        <View style={s.titleBlock}>
-          <Text style={s.title} numberOfLines={1}>{surahName ? `سورة ${surahName}` : "التسميع"}</Text>
-          <Text style={s.subtitle}>حفص عن عاصم</Text>
-        </View>
-        <View style={s.segment}>
-          <Pressable onPress={() => setHidden(false)} style={[s.segItem, !hidden && s.segActive]}>
-            <Text style={[s.segText, !hidden && s.segTextActive]}>الآيات</Text>
-          </Pressable>
-          <Pressable onPress={() => setHidden(true)} style={[s.segItem, hidden && s.segActive]}>
-            <Text style={[s.segText, hidden && s.segTextActive]}>مخفية</Text>
-          </Pressable>
-        </View>
-      </View>
-      <View style={s.progressTrack}><View style={[s.progressFill, { width: `${progress * 100}%` }]} /></View>
 
       <ScrollView style={s.body} contentContainerStyle={s.content}>
+        {!!notice && <Text style={s.noticeInline}>{notice}</Text>}
+        <Pressable onPress={() => setColorLegendVisible(true)} style={s.legendButton}>
+          <Text style={s.legendButtonText}>اكتشف معاني الألوان</Text>
+        </Pressable>
         <View style={s.modeSwitch}>
           <Pressable onPress={() => setMode("live")} style={[s.modeOption, mode === "live" && s.modeOptionActive]}><Text style={[s.modeOptionText, mode === "live" && s.modeOptionTextActive]}>مباشر</Text></Pressable>
           <Pressable onPress={() => setMode("deep")} style={[s.modeOption, mode === "deep" && s.modeOptionActive]}><Text style={[s.modeOptionText, mode === "deep" && s.modeOptionTextActive]}>تحليل عميق</Text></Pressable>
@@ -570,45 +545,9 @@ export default function Recite() {
           <Text style={s.loading}>جارٍ تحميل المصحف…</Text>
         )}
 
-        {finished && (
-          <View style={s.summary}>
-            <Text style={s.summaryTitle}>ملخص التسميع</Text>
-            <View style={s.statsRow}>
-              <Stat label="صحيحة" value={counts.ok} color={C.ok} colors={C} styles={s} />
-              <Stat label="خطأ محتمل" value={counts.bad} color={C.bad} colors={C} styles={s} />
-              <Stat label="غير متأكد" value={counts.unsure} color={C.unsure} colors={C} styles={s} />
-              <Stat label="متخطّاة" value={counts.skipped} color={C.skipped} colors={C} styles={s} />
-              <Stat label="لم تُقرأ" value={notReached} color={C.muted} colors={C} styles={s} />
-            </View>
-            {needReview.length > 0 && <Text style={s.reviewTitle}>كلمات تحتاج مراجعة</Text>}
-            {needReview.map((i) => {
-              const r = byToken[i];
-              const label = r.state === "skipped" ? "متخطّاة" : "خطأ محتمل";
-              const heardPart = r.state === "bad" && r.heard ? `  — سمعنا «${r.heard}»` : "";
-              return <Text key={i} style={s.reviewRow}>{label}: {wordInfo[i].text}{heardPart}</Text>;
-            })}
-            <Text style={s.disclaimer}>
-              الأحمر خطأ محتمل، والرمادي غير متأكد ولا يُحسب خطأ. هذا تعرّف تقريبي على الكلمات، وليس حكمًا على التجويد. راجع مع معلّمك للتأكد.
-            </Text>
-            <View style={s.navRow}>
-              {surahNumber > 1 && (
-                <Pressable onPress={() => goSurah(surahNumber - 1)} style={s.navButton}>
-                  <Text style={s.navText}>› السورة السابقة</Text>
-                </Pressable>
-              )}
-              {surahNumber < 114 && (
-                <Pressable onPress={() => goSurah(surahNumber + 1)} style={s.navButton}>
-                  <Text style={s.navText}>السورة التالية ‹</Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-        )}
       </ScrollView>
 
       <View style={s.footer}>
-        {!!notice && <Text style={s.notice}>{notice}</Text>}
-        <Text style={s.status}>{status}</Text>
         <View style={s.dock}>
           <View style={s.dockEnd}>
             <Pressable onPress={restart} disabled={restartDisabled} style={[s.dockSide, restartDisabled && s.disabled]}>
@@ -626,13 +565,24 @@ export default function Recite() {
               <Text style={s.dockIcon}>📖</Text>
               <Text style={s.dockLabel}>السورة</Text>
             </Pressable>
-            <Pressable onPress={() => setHidden(v => !v)} style={s.dockSide}>
-              <Text style={s.dockIcon}>{hidden ? "👁" : "🙈"}</Text>
-              <Text style={s.dockLabel}>{hidden ? "إظهار" : "إخفاء"}</Text>
-            </Pressable>
           </View>
         </View>
       </View>
+      <Modal visible={colorLegendVisible} transparent animationType="fade" onRequestClose={() => setColorLegendVisible(false)}>
+        <Pressable style={s.legendBackdrop} onPress={() => setColorLegendVisible(false)}>
+          <Pressable style={[s.legendModal, { backgroundColor: C.card, borderColor: C.line }]} onPress={() => {}}>
+            <View style={s.legendHeading}>
+              <Text style={[s.legendTitle, { color: C.ink }]}>معاني ألوان التسميع</Text>
+              <Pressable onPress={() => setColorLegendVisible(false)}><Text style={{ color: C.muted, fontSize: 20 }}>✕</Text></Pressable>
+            </View>
+            <View style={s.legendRow}><View style={[s.legendDot,{backgroundColor:C.ok}]} /><Text style={[s.legendText,{color:C.ink}]}>أخضر: الكلمة تم التعرف عليها بشكل صحيح.</Text></View>
+            <View style={s.legendRow}><View style={[s.legendDot,{backgroundColor:C.bad}]} /><Text style={[s.legendText,{color:C.ink}]}>أحمر: اختلاف محتمل في الكلمة.</Text></View>
+            <View style={s.legendRow}><View style={[s.legendDot,{backgroundColor:C.unsure}]} /><Text style={[s.legendText,{color:C.ink}]}>رمادي: التعرف غير مؤكد، ولا يُعد خطأ.</Text></View>
+            <View style={s.legendRow}><View style={[s.legendDot,{backgroundColor:C.skipped}]} /><Text style={[s.legendText,{color:C.ink}]}>أصفر: موضع تم تخطيه أثناء المطابقة.</Text></View>
+            <Text style={[s.legendFootnote,{color:C.muted}]}>الكلمات التي لم تُقرأ تظل بلونها الطبيعي. الألوان للتوجيه وليست حكمًا على التجويد.</Text>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -668,33 +618,22 @@ function AyahMark({ num, colors, styles }: { num: string; colors: ReciteColors; 
   );
 }
 
-function Stat({ label, value, color, colors, styles }: { label: string; value: number; color: string; colors: ReciteColors; styles: ReturnType<typeof createStyles> }) {
-  return (
-    <View style={[styles.stat, { backgroundColor: colors.bar }]}>
-      <Text style={[styles.statValue, { color }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: colors.muted }]}>{label}</Text>
-    </View>
-  );
-}
-
 function createStyles(C: ReciteColors) {
   return StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
-  topBar: { paddingTop: Platform.OS === "web" ? 8 : 52, paddingHorizontal: 12, paddingBottom: 6, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.bar },
-  backButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-  back: { color: C.gold, fontSize: 34, lineHeight: 36 },
-  titleBlock: { flex: 1, alignItems: "flex-start" },
-  title: { color: C.ink, fontSize: 17, fontWeight: "700" },
-  subtitle: { color: C.muted, fontSize: 11, marginTop: 2 },
-  segment: { flexDirection: "row", backgroundColor: C.card, borderRadius: 20, padding: 3, borderWidth: 1, borderColor: C.line },
-  segItem: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
-  segActive: { backgroundColor: C.gold },
-  segText: { color: C.muted, fontSize: 12, fontWeight: "600" },
-  segTextActive: { color: C.dark },
-  progressTrack: { height: 3, backgroundColor: C.line },
-  progressFill: { height: 3, backgroundColor: C.gold },
   body: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 250, alignItems: "center" },
+  content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 130, alignItems: "center" },
+  legendButton: { alignSelf: "center", borderWidth: 1, borderColor: C.gold, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 8, marginBottom: 12 },
+  legendButtonText: { color: C.gold, fontSize: 12, fontWeight: "800" },
+  noticeInline: { color: C.gold, fontSize: 11, lineHeight: 17, textAlign: "center", marginBottom: 8, maxWidth: COLUMN_MAX },
+  legendBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center", padding: 20 },
+  legendModal: { width: "100%", maxWidth: 420, borderWidth: 1, borderRadius: 18, padding: 18 },
+  legendHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
+  legendTitle: { fontSize: 17, fontWeight: "800" },
+  legendRow: { flexDirection: "row-reverse", alignItems: "center", gap: 10, marginVertical: 7 },
+  legendDot: { width: 12, height: 12, borderRadius: 6 },
+  legendText: { flex: 1, fontSize: 13, textAlign: "right" },
+  legendFootnote: { fontSize: 11, lineHeight: 18, textAlign: "right", marginTop: 12 },
   column: { width: "100%", maxWidth: COLUMN_MAX },
   line: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", flexWrap: "nowrap", marginBottom: 0 },
   word: { color: C.ink, fontFamily: QURAN_FONT, fontSize: 30, lineHeight: 46, marginHorizontal: 4, writingDirection: "rtl" },
@@ -708,20 +647,7 @@ function createStyles(C: ReciteColors) {
   masked: { color: "transparent", backgroundColor: C.mask, borderRadius: 6 },
   cursor: { backgroundColor: C.cursor, borderRadius: 6 },
   loading: { textAlign: "center", color: C.muted, marginTop: 40 },
-  summary: { width: "100%", maxWidth: COLUMN_MAX, backgroundColor: C.card, borderRadius: 20, padding: 18, marginTop: 24, borderWidth: 1, borderColor: C.line },
-  summaryTitle: { color: C.gold, fontSize: 16, fontWeight: "800", textAlign: "right" },
-  statsRow: { flexDirection: "row", gap: 8, marginTop: 12 },
-  stat: { flex: 1, backgroundColor: C.bar, borderRadius: 14, paddingVertical: 10, alignItems: "center" },
-  statValue: { fontSize: 18, fontWeight: "800" },
-  statLabel: { color: C.muted, fontSize: 10, marginTop: 3 },
-  reviewTitle: { color: C.ink, fontWeight: "700", fontSize: 13, textAlign: "right", marginTop: 16 },
-  reviewRow: { color: C.skipped, fontSize: 13, lineHeight: 22, textAlign: "right", marginTop: 4 },
-  disclaimer: { color: C.muted, fontSize: 10, lineHeight: 17, textAlign: "right", marginTop: 14 },
-  navRow: { flexDirection: "row", gap: 8, marginTop: 16 },
-  navButton: { flex: 1, backgroundColor: C.bar, borderRadius: 14, paddingVertical: 12, alignItems: "center", borderWidth: 1, borderColor: C.gold },
-  navText: { color: C.gold, fontWeight: "700", fontSize: 13 },
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 10, paddingBottom: 28, paddingHorizontal: 18, backgroundColor: C.bar, borderTopWidth: 1, borderTopColor: C.line },
-  notice: { textAlign: "center", color: C.gold, fontSize: 11, lineHeight: 17, marginBottom: 6 },
   modeSwitch: { flexDirection: "row", alignSelf: "center", backgroundColor: C.card, borderRadius: 18, padding: 3, borderWidth: 1, borderColor: C.line, marginBottom: 16 },
   modeOption: { minWidth: 92, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 14, alignItems: "center" },
   modeOptionActive: { backgroundColor: C.gold },
@@ -730,7 +656,6 @@ function createStyles(C: ReciteColors) {
   analysisCard: { width: "100%", maxWidth: COLUMN_MAX, backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 15, marginTop: 14 },
   analysisTitle: { color: C.gold, fontSize: 14, fontWeight: "800", textAlign: "right", marginBottom: 8 },
   analysisText: { color: C.ink, fontSize: 11, lineHeight: 18, textAlign: "right", marginTop: 4 },
-  status: { textAlign: "center", fontWeight: "600", color: C.ink, fontSize: 13 },
   dock: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, backgroundColor: C.card, borderRadius: 40, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: C.line },
   dockSide: { alignItems: "center", gap: 2, paddingHorizontal: 6 },
   dockEnd: { flex: 1, flexDirection: "row", alignItems: "center" },
