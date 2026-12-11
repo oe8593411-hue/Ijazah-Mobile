@@ -112,6 +112,19 @@ def authorize(value: str | None):
         raise HTTPException(status_code=401, detail="unauthorized")
 
 
+MAX_RULE_CHECKS_JSON_CHARS = 64 * 1024
+
+
+def parse_rule_checks(raw: Any) -> Any:
+    """Bound the client-supplied rule-candidate JSON before parsing it."""
+    if not isinstance(raw, str) or len(raw) > MAX_RULE_CHECKS_JSON_CHARS:
+        raise HTTPException(status_code=400, detail="invalid_rule_checks")
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail="invalid_rule_checks") from exc
+
+
 def validate_rule_checks(
     checks: Any, reference_word_count: int | None = None
 ) -> list[dict[str, Any]]:
@@ -305,10 +318,7 @@ async def analyze(
         raise HTTPException(status_code=503, detail="trusted_quran_corpus_invalid") from exc
     if not validate_reference(surah, ayah, referenceText):
         raise HTTPException(status_code=400, detail="reference_text_mismatch")
-    try:
-        checks = json.loads(expectedRuleChecks)
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise HTTPException(status_code=400, detail="invalid_rule_checks") from exc
+    checks = parse_rule_checks(expectedRuleChecks)
 
     raw = await file.read(20 * 1024 * 1024 + 1)
     if len(raw) > 20 * 1024 * 1024:
