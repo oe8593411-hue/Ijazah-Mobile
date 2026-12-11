@@ -496,14 +496,7 @@ export default function Recite() {
     router.replace({ pathname: "/recite", params: { surah: String(n), ayah: "1", scope: "surah" } });
   }
 
-  const seconds = Math.floor((state.durationMillis || 0) / 1000);
-  const timer = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
   const restartDisabled = recording || (!finished && !(view && view.cursor > 0));
-
-  let status = startAyah > 1 ? `ابدأ من الآية ${startAyah} • اضغط الميكروفون` : "اضغط الميكروفون وابدأ التسميع";
-  const done = readable.length > 0 && trackRef.current.cursor >= readable.length;
-  if (recording) status = `● ${timer} • جارٍ الاستماع… اضغط للإيقاف المؤقت`;
-  else if (finished) status = done ? "انتهى التسميع" : "متوقّف مؤقتًا • اضغط الميكروفون للمتابعة";
 
   return (
     <View style={s.root}>
