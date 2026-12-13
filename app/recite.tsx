@@ -148,6 +148,9 @@ export default function Recite() {
   useEffect(() => {
     expectedRef.current = readable.map(i => wordInfo[i].norm);
     optionalRef.current = optionalHead;
+    // The track needs one state per verified word. It is made before the text has loaded, so it is remade here
+    // once the words are known; otherwise no heard word could ever be marked.
+    if (trackRef.current.states.length !== expectedRef.current.length) clearReading();
   }, [readable, wordInfo, optionalHead]);
 
   const columnWidth = Math.min(screenWidth, COLUMN_MAX) - 40;
