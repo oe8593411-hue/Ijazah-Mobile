@@ -31,7 +31,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install exact committed dependency tree
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Check Expo compatibility
         run: npx expo-doctor
       - name: Verify Android bundle export
