@@ -15,8 +15,7 @@ on:
       - "package-lock.json"
       - ".github/workflows/security-audit.yml"
 
-# Dependency remediation is evaluated in an isolated CI workspace only.
-# No workflow step pushes or commits generated dependency files.
+# Audit the committed dependency graph exactly as shipped.
 permissions:
   contents: read
 
@@ -39,20 +38,9 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Try npm's conservative, non-major remediation in the disposable
-      # runner. This updates only the generated lockfile; it never pushes it.
-      # Any resulting lockfile is uploaded for review after validation.
-      - name: Apply compatible dependency security fixes
-        shell: bash
-        run: |
-          set +e
-          npm audit fix --package-lock-only --ignore-scripts
-          remediation_status=$?
-          set -e
-          echo "npm audit fix exit code: $remediation_status"
-          echo "Continuing to install and validate the generated lockfile; remaining advisories are enforced by the final audit step."
-
-      - name: Install remediated locked dependency tree
+      # Never rewrite the lockfile during a security check. Doing so can
+      # silently introduce incompatible peer/native dependencies.
+      - name: Install committed dependency tree
         run: npm ci --no-audit --no-fund
 
       - name: Check Expo compatibility
@@ -72,13 +60,11 @@ jobs:
           echo "npm audit exit code: $audit_status"
           node -e 'const fs=require("fs");let a;try{a=JSON.parse(fs.readFileSync("npm-audit-report.json","utf8"))}catch{console.error("npm audit did not return valid JSON");process.exit(2)};const v=a.metadata?.vulnerabilities||{};console.log("Dependency vulnerability summary:");for(const s of ["info","low","moderate","high","critical"])console.log(`${s}: ${v[s]||0}`);for(const [name,item] of Object.entries(a.vulnerabilities||{}))console.log(`- ${name}: ${item.severity}; direct=${item.isDirect}; fixAvailable=${JSON.stringify(item.fixAvailable)}`);if((v.high||0)>0||(v.critical||0)>0)process.exit(1)'
 
-      - name: Preserve audit report and candidate lockfile
+      - name: Preserve audit report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ijazah-security-remediation-candidate
-          path: |
-            npm-audit-report.json
-            package-lock.json
+          name: ijazah-security-audit-report
+          path: npm-audit-report.json
           if-no-files-found: ignore
           retention-days: 14
