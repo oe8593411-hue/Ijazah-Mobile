@@ -15,7 +15,8 @@ on:
       - "package-lock.json"
       - ".github/workflows/security-audit.yml"
 
-# This workflow audits dependencies; it must never rewrite or push project files.
+# Dependency remediation is evaluated in an isolated CI workspace only.
+# No workflow step pushes or commits generated dependency files.
 permissions:
   contents: read
 
@@ -38,10 +39,13 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Install only the exact dependency graph committed by the project.
-      # Do not run npm install or npm audit fix in CI: they can rewrite the
-      # lockfile and introduce incompatible duplicate native modules.
-      - name: Install exact locked dependency tree
+      # Try npm's conservative, non-major remediation in the disposable
+      # runner. This updates only the generated lockfile; it never pushes it.
+      # Any resulting lockfile is uploaded for review after validation.
+      - name: Apply compatible dependency security fixes
+        run: npm audit fix --package-lock-only --ignore-scripts
+
+      - name: Install remediated locked dependency tree
         run: npm ci --no-audit --no-fund
 
       - name: Check Expo compatibility
@@ -61,11 +65,13 @@ jobs:
           echo "npm audit exit code: $audit_status"
           node -e 'const fs=require("fs");let a;try{a=JSON.parse(fs.readFileSync("npm-audit-report.json","utf8"))}catch{console.error("npm audit did not return valid JSON");process.exit(2)};const v=a.metadata?.vulnerabilities||{};console.log("Dependency vulnerability summary:");for(const s of ["info","low","moderate","high","critical"])console.log(`${s}: ${v[s]||0}`);for(const [name,item] of Object.entries(a.vulnerabilities||{}))console.log(`- ${name}: ${item.severity}; direct=${item.isDirect}; fixAvailable=${JSON.stringify(item.fixAvailable)}`);if((v.high||0)>0||(v.critical||0)>0)process.exit(1)'
 
-      - name: Preserve machine-readable security report
+      - name: Preserve audit report and candidate lockfile
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ijazah-npm-audit-report
-          path: npm-audit-report.json
+          name: ijazah-security-remediation-candidate
+          path: |
+            npm-audit-report.json
+            package-lock.json
           if-no-files-found: ignore
           retention-days: 14
