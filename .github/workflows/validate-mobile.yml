@@ -20,10 +20,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
-        run: npm install
+          cache: npm
+      - name: Install exact locked dependencies
+        run: npm ci --no-audit --no-fund
       - name: Expo doctor
         run: npx expo-doctor
+      - name: Type-check
+        run: npx tsc --noEmit
       - name: Verify ten-qiraat registry safety gate
         run: node scripts/verify-riwayah-registry.mjs
       - name: Validate Android bundle
