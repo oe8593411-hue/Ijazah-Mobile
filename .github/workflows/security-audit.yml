@@ -2,6 +2,12 @@ name: Ijazah dependency security audit
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/security-audit.yml"
   push:
     branches: [main]
     paths:
