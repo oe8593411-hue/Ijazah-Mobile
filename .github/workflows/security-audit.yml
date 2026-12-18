@@ -43,7 +43,14 @@ jobs:
       # runner. This updates only the generated lockfile; it never pushes it.
       # Any resulting lockfile is uploaded for review after validation.
       - name: Apply compatible dependency security fixes
-        run: npm audit fix --package-lock-only --ignore-scripts
+        shell: bash
+        run: |
+          set +e
+          npm audit fix --package-lock-only --ignore-scripts
+          remediation_status=$?
+          set -e
+          echo "npm audit fix exit code: $remediation_status"
+          echo "Continuing to install and validate the generated lockfile; remaining advisories are enforced by the final audit step."
 
       - name: Install remediated locked dependency tree
         run: npm ci --no-audit --no-fund
