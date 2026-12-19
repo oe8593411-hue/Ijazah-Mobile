@@ -77,7 +77,7 @@ export default function Recite() {
   const C = dark ? DARK_COLORS : LIGHT_COLORS;
   const s = useMemo(() => createStyles(C), [dark]);
   const params = useLocalSearchParams<{ surah?: string; ayah?: string; scope?: string }>();
-  const { surahNumber, startAyah } = resolveRecitationSelection(params.surah, params.ayah);
+  const { surahNumber, startAyah } = resolveRecitationSelection(params.surah, params.ayah, SURAHS);
   const fullSurahMode = params.scope === "surah";
   const surahName = SURAHS.find(x => x.number === surahNumber)?.nameAr || "";
   const { width: screenWidth } = useWindowDimensions();
