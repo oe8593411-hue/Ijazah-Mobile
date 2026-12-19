@@ -16,9 +16,23 @@ export function resolveRecitationSelection(
   ayahParam: unknown,
   surahs: readonly SurahBoundary[],
 ) {
+  if (!Array.isArray(surahs) || surahs.length === 0) {
+    return { surahNumber: 1, startAyah: 1 };
+  }
+
   const requestedSurah = positiveInteger(surahParam, 1);
-  const surahNumber = Math.min(surahs.length, requestedSurah);
-  const surah = surahs[surahNumber - 1] ?? surahs[0];
+  const requestedIndex = Math.min(surahs.length, requestedSurah) - 1;
+  const isValidSurah = (entry: SurahBoundary | null | undefined): entry is SurahBoundary =>
+    Boolean(entry) && Number.isSafeInteger(entry?.ayahCount) && (entry?.ayahCount ?? 0) > 0;
+  const selectedIndex = isValidSurah(surahs[requestedIndex])
+    ? requestedIndex
+    : surahs.findIndex(isValidSurah);
+  if (selectedIndex < 0) return { surahNumber: 1, startAyah: 1 };
+
+  const surahNumber = selectedIndex + 1;
+  const surah = surahs[selectedIndex];
+  if (!isValidSurah(surah)) return { surahNumber: 1, startAyah: 1 };
+
   const requestedAyah = positiveInteger(ayahParam, 1);
   const startAyah = Math.min(surah.ayahCount, requestedAyah);
 
