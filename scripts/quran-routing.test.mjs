@@ -24,3 +24,12 @@ test("clamps an ayah beyond the selected surah to its final ayah", () => {
 test("accepts valid numeric and string route parameters", () => {
   assert.deepEqual(resolveRecitationSelection(2, "286", SURAHS), { surahNumber: 2, startAyah: 286 });
 });
+
+test("returns a safe default when surah metadata is empty or unusable", () => {
+  assert.deepEqual(resolveRecitationSelection("1", "1", []), { surahNumber: 1, startAyah: 1 });
+  assert.deepEqual(resolveRecitationSelection("1", "1", [{ ayahCount: 0 }, { ayahCount: -1 }]), { surahNumber: 1, startAyah: 1 });
+});
+
+test("uses the first valid metadata entry when the requested surah boundary is invalid", () => {
+  assert.deepEqual(resolveRecitationSelection("1", "99", [{ ayahCount: 0 }, { ayahCount: 3 }]), { surahNumber: 2, startAyah: 3 });
+});
