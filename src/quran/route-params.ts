@@ -1,4 +1,4 @@
-import { SURAHS } from "./surahs";
+type SurahBoundary = { ayahCount: number };
 
 function positiveInteger(value: unknown, fallback: number): number {
   if (typeof value !== "string" && typeof value !== "number") return fallback;
@@ -8,14 +8,17 @@ function positiveInteger(value: unknown, fallback: number): number {
 }
 
 /**
- * Resolve untrusted route parameters against the canonical surah metadata.
- * Invalid or out-of-range values fall back/clamp to a real ayah so the
- * recitation screen can never open beyond the selected surah.
+ * Resolve untrusted route parameters against canonical surah metadata.
+ * Invalid or out-of-range values fall back/clamp to a real ayah.
  */
-export function resolveRecitationSelection(surahParam: unknown, ayahParam: unknown) {
+export function resolveRecitationSelection(
+  surahParam: unknown,
+  ayahParam: unknown,
+  surahs: readonly SurahBoundary[],
+) {
   const requestedSurah = positiveInteger(surahParam, 1);
-  const surahNumber = Math.min(SURAHS.length, requestedSurah);
-  const surah = SURAHS[surahNumber - 1];
+  const surahNumber = Math.min(surahs.length, requestedSurah);
+  const surah = surahs[surahNumber - 1] ?? surahs[0];
   const requestedAyah = positiveInteger(ayahParam, 1);
   const startAyah = Math.min(surah.ayahCount, requestedAyah);
 
