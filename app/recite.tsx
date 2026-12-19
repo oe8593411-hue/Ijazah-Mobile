@@ -6,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { router, useLocalSearchParams } from "expo-router";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 import { SURAHS } from "../src/quran/surahs";
+import { resolveRecitationSelection } from "../src/quran/route-params";
 import MUSHAF_PAGES from "../src/quran/mushaf-pages.json";
 import { normalizeArabic, type WordState, readResults, type Track, emptyTrack, type Speech, startSpeech, takeSpeech, endSpeech, isCurrentSpeechSession } from "../src/recitation/matching";
 import { usePreferences } from "../src/preferences";
@@ -76,8 +77,7 @@ export default function Recite() {
   const C = dark ? DARK_COLORS : LIGHT_COLORS;
   const s = useMemo(() => createStyles(C), [dark]);
   const params = useLocalSearchParams<{ surah?: string; ayah?: string; scope?: string }>();
-  const surahNumber = Math.max(1, Math.min(114, Number(params.surah) || 1));
-  const startAyah = Math.max(1, Number(params.ayah) || 1);
+  const { surahNumber, startAyah } = resolveRecitationSelection(params.surah, params.ayah);
   const fullSurahMode = params.scope === "surah";
   const surahName = SURAHS.find(x => x.number === surahNumber)?.nameAr || "";
   const { width: screenWidth } = useWindowDimensions();
