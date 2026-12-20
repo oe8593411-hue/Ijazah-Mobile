@@ -1,0 +1,142 @@
+{
+  "recite.notice.loadFailed": {
+    "ar": "تعذّر تحميل المصحف داخل التطبيق.",
+    "en": "Could not load the Mushaf inside the app."
+  },
+  "recite.notice.chromeOnly": {
+    "ar": "التسميع يسجّل صوتك، لكن عرض الكلمات أثناء القراءة متاح حاليًا في متصفح Chrome.",
+    "en": "Recitation records your voice, but showing words as you read is only available in Chrome for now."
+  },
+  "recite.notice.micDenied": {
+    "ar": "تعذّر التعرّف على الصوت. تأكد من إذن الميكروفون.",
+    "en": "Could not recognize speech. Check the microphone permission."
+  },
+  "recite.notice.stopped": {
+    "ar": "توقّف التعرّف على الصوت. اضغط الميكروفون تاني.",
+    "en": "Speech recognition stopped. Press the microphone again."
+  },
+  "recite.notice.startFailed": {
+    "ar": "تعذّر تشغيل التعرّف على الصوت في هذا المتصفح.",
+    "en": "Speech recognition could not start in this browser."
+  },
+  "recite.notice.allowMic": {
+    "ar": "اسمح بالميكروفون عشان تبدأ التسميع.",
+    "en": "Allow the microphone to start reciting."
+  },
+  "recite.notice.startError": {
+    "ar": "تعذّر بدء التسميع. تأكد من إذن الميكروفون وحاول مرة أخرى.",
+    "en": "Could not start reciting. Check the microphone permission and try again."
+  },
+  "recite.status.startAyah": {
+    "ar": "ابدأ من الآية {ayah} • اضغط الميكروفون",
+    "en": "Start from ayah {ayah} • press the microphone"
+  },
+  "recite.status.idle": {
+    "ar": "اضغط الميكروفون وابدأ التسميع",
+    "en": "Press the microphone and start reciting"
+  },
+  "recite.status.listening": {
+    "ar": "● {timer} • جارٍ الاستماع… اضغط للإيقاف المؤقت",
+    "en": "● {timer} • Listening… press to pause"
+  },
+  "recite.status.done": {
+    "ar": "انتهى التسميع",
+    "en": "Recitation finished"
+  },
+  "recite.status.paused": {
+    "ar": "متوقّف مؤقتًا • اضغط الميكروفون للمتابعة",
+    "en": "Paused • press the microphone to continue"
+  },
+  "recite.title.surah": {
+    "ar": "سورة {surah}",
+    "en": "Surah {surah}"
+  },
+  "recite.title.default": {
+    "ar": "التسميع",
+    "en": "Recitation"
+  },
+  "recite.view.verses": {
+    "ar": "الآيات",
+    "en": "Verses"
+  },
+  "recite.view.hidden": {
+    "ar": "مخفية",
+    "en": "Hidden"
+  },
+  "recite.loading": {
+    "ar": "جارٍ تحميل المصحف…",
+    "en": "Loading the Mushaf…"
+  },
+  "recite.summary.title": {
+    "ar": "ملخص التسميع",
+    "en": "Recitation summary"
+  },
+  "recite.stat.ok": {
+    "ar": "صحيحة",
+    "en": "Correct"
+  },
+  "recite.result.bad": {
+    "ar": "خطأ محتمل",
+    "en": "Possible error"
+  },
+  "recite.result.unsure": {
+    "ar": "غير متأكد",
+    "en": "Unsure"
+  },
+  "recite.result.skipped": {
+    "ar": "متخطّاة",
+    "en": "Skipped"
+  },
+  "recite.stat.notReached": {
+    "ar": "لم تُقرأ",
+    "en": "Not read"
+  },
+  "recite.review.title": {
+    "ar": "كلمات تحتاج مراجعة",
+    "en": "Words to review"
+  },
+  "recite.review.bad": {
+    "ar": "خطأ محتمل: {word}",
+    "en": "Possible error: {word}"
+  },
+  "recite.review.skipped": {
+    "ar": "متخطّاة: {word}",
+    "en": "Skipped: {word}"
+  },
+  "recite.review.heard": {
+    "ar": "خطأ محتمل: {word}  — سمعنا «{heard}»",
+    "en": "Possible error: {word} — we heard «{heard}»"
+  },
+  "recite.disclaimer": {
+    "ar": "الأحمر خطأ محتمل، والرمادي غير متأكد ولا يُحسب خطأ. هذا تعرّف تقريبي على الكلمات، وليس حكمًا على التجويد. راجع مع معلّمك للتأكد.",
+    "en": "Red marks a possible error. Grey marks an unsure word, which is not counted as a mistake. This is an approximate word recognition, not a ruling on tajweed. Check with your teacher to be sure."
+  },
+  "recite.nav.previous": {
+    "ar": "› السورة السابقة",
+    "en": "‹ Previous surah"
+  },
+  "recite.nav.next": {
+    "ar": "السورة التالية ‹",
+    "en": "Next surah ›"
+  },
+  "recite.dock.restart": {
+    "ar": "إعادة",
+    "en": "Restart"
+  },
+  "recite.dock.surah": {
+    "ar": "السورة",
+    "en": "Surah"
+  },
+  "recite.dock.show": {
+    "ar": "إظهار",
+    "en": "Show"
+  },
+  "recite.dock.hide": {
+    "ar": "إخفاء",
+    "en": "Hide"
+  },
+  "recite.page.number": {
+    "ar": "صفحة {num}",
+    "en": "Page {num}"
+  }
+}

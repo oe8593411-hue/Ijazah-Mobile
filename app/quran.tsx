@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View, ScrollView } from "react-
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SURAHS } from "../src/quran/surahs";
+import { usePreferences } from "../src/preferences";
 
 const C = {
   navy: "#071A33",
@@ -22,6 +23,8 @@ function normalizeDigits(value: string) {
 }
 
 export default function Quran() {
+  const { t, rtl } = usePreferences();
+  const s = useMemo(() => makeStyles(rtl), [rtl]);
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
     const q = normalizeDigits(query.trim().toLowerCase());
@@ -37,13 +40,13 @@ export default function Quran() {
     <View style={s.root}>
       <StatusBar style="light" />
       <View style={s.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="العودة" onPress={() => router.back()} style={s.backButton}>
-          <Text style={s.back}>‹</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("quran.back")} onPress={() => router.back()} style={s.backButton}>
+          <Text style={s.back}>{rtl ? "‹" : "›"}</Text>
         </Pressable>
         <View style={s.headerCenter}>
-          <Text style={s.eyebrow}>مَسَاحَتُكَ مَعَ الْقُرْآن</Text>
-          <Text style={s.title}>فهرس السور</Text>
-          <Text style={s.meta}>المصحف الشريف · رواية حفص عن عاصم</Text>
+          <Text style={s.eyebrow}>{t("quran.header.eyebrow")}</Text>
+          <Text style={s.title}>{t("quran.header.title")}</Text>
+          <Text style={s.meta}>{t("quran.header.meta", { riwaya: "حفص عن عاصم" })}</Text>
         </View>
         <View style={s.headerMark}><Text style={s.headerMarkText}>۞</Text></View>
       </View>
@@ -53,34 +56,34 @@ export default function Quran() {
           <View style={s.introTop}>
             <View style={s.introIcon}><Text style={s.introIconText}>۞</Text></View>
             <View style={s.introCopy}>
-              <Text style={s.introTitle}>بين يديك كتاب الله</Text>
-              <Text style={s.introSub}>اختر سورة وابدأ رحلتك في التلاوة والمراجعة.</Text>
+              <Text style={s.introTitle}>{t("quran.intro.title")}</Text>
+              <Text style={s.introSub}>{t("quran.intro.sub")}</Text>
             </View>
           </View>
           <View style={s.stats}>
-            <View style={s.stat}><Text style={s.statNumber}>١١٤</Text><Text style={s.statLabel}>سورة</Text></View>
+            <View style={s.stat}><Text style={s.statNumber}>١١٤</Text><Text style={s.statLabel}>{t("quran.stats.surahs")}</Text></View>
             <View style={s.statDivider} />
-            <View style={s.stat}><Text style={s.statNumber}>٦٬٢٣٦</Text><Text style={s.statLabel}>آية في المصدر المعتمد</Text></View>
+            <View style={s.stat}><Text style={s.statNumber}>٦٬٢٣٦</Text><Text style={s.statLabel}>{t("quran.stats.ayahs")}</Text></View>
             <View style={s.statDivider} />
-            <View style={s.stat}><Text style={s.statNumber}>حفص</Text><Text style={s.statLabel}>الرواية الحالية</Text></View>
+            <View style={s.stat}><Text style={s.statNumber}>حفص</Text><Text style={s.statLabel}>{t("quran.stats.riwaya")}</Text></View>
           </View>
         </View>
 
         <View style={s.searchHeading}>
-          <Text style={s.sectionTitle}>جميع السور</Text>
-          <Text style={s.resultCount}>{filtered.length} من ١١٤</Text>
+          <Text style={s.sectionTitle}>{t("quran.list.title")}</Text>
+          <Text style={s.resultCount}>{t("quran.list.count", { count: filtered.length })}</Text>
         </View>
         <View style={s.searchBox}>
           <Text style={s.searchIcon}>⌕</Text>
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="ابحث باسم السورة أو رقمها"
+            placeholder={t("quran.search.placeholder")}
             placeholderTextColor={C.muted}
             style={s.input}
-            textAlign="right"
+            textAlign={rtl ? "right" : "left"}
             returnKeyType="search"
-            accessibilityLabel="البحث في فهرس السور"
+            accessibilityLabel={t("quran.search.label")}
           />
           {query.length > 0 && <Pressable onPress={() => setQuery("")} style={s.clearButton}><Text style={s.clearText}>×</Text></Pressable>}
         </View>
@@ -88,8 +91,8 @@ export default function Quran() {
         <View style={s.sourceNote}>
           <View style={s.sourceIcon}><Text style={s.sourceIconText}>✓</Text></View>
           <View style={s.sourceCopy}>
-            <Text style={s.sourceTitle}>مرجع النص القرآني</Text>
-            <Text style={s.sourceText}>Tanzil Uthmani 1.1 · النص ثابت ولا يُولَّد بالذكاء الاصطناعي.</Text>
+            <Text style={s.sourceTitle}>{t("quran.source.title")}</Text>
+            <Text style={s.sourceText}>{t("quran.source.text")}</Text>
           </View>
           <View style={s.sourcePill}><Text style={s.sourcePillText}>حفص</Text></View>
         </View>
@@ -99,14 +102,14 @@ export default function Quran() {
             <Pressable
               key={surah.number}
               accessibilityRole="button"
-              accessibilityLabel={`سورة ${surah.nameAr}، ${surah.ayahCount} آية`}
+              accessibilityLabel={t("quran.item.label", { name: surah.nameAr, count: surah.ayahCount })}
               style={({ pressed }) => [s.item, pressed && s.itemPressed]}
               onPress={() => router.push({ pathname: "/surah", params: { number: String(surah.number) } })}
             >
-              <View style={s.itemArrow}><Text style={s.arrow}>‹</Text></View>
+              <View style={s.itemArrow}><Text style={s.arrow}>{rtl ? "‹" : "›"}</Text></View>
               <View style={s.copy}>
                 <Text style={s.name}>{surah.nameAr}</Text>
-                <Text style={s.sub}>سورة رقم {surah.number}  ·  {surah.ayahCount} آية</Text>
+                <Text style={s.sub}>{t("quran.item.count", { number: surah.number, count: surah.ayahCount })}</Text>
               </View>
               <View style={s.numberFrame}>
                 <View style={s.numberInner}><Text style={s.numText}>{String(surah.number).padStart(2, "0")}</Text></View>
@@ -118,20 +121,20 @@ export default function Quran() {
         {filtered.length === 0 && (
           <View style={s.empty}>
             <View style={s.emptyIcon}><Text style={s.emptyIconText}>⌕</Text></View>
-            <Text style={s.emptyTitle}>لم نعثر على سورة بهذا الاسم</Text>
-            <Text style={s.emptyText}>جرّب كتابة الاسم بشكل مختلف أو البحث برقم السورة.</Text>
-            <Pressable onPress={() => setQuery("")} style={s.resetButton}><Text style={s.resetButtonText}>عرض جميع السور</Text></Pressable>
+            <Text style={s.emptyTitle}>{t("quran.empty.title")}</Text>
+            <Text style={s.emptyText}>{t("quran.empty.text")}</Text>
+            <Pressable onPress={() => setQuery("")} style={s.resetButton}><Text style={s.resetButtonText}>{t("quran.empty.reset")}</Text></Pressable>
           </View>
         )}
-        <Text style={s.footer}>إجازة · القرآن أولًا، والدقة دائمًا</Text>
+        <Text style={s.footer}>{t("quran.footer")}</Text>
       </ScrollView>
     </View>
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (rtl: boolean) => StyleSheet.create({
   root: { flex: 1, backgroundColor: C.surface },
-  header: { backgroundColor: C.navy, paddingTop: 54, paddingHorizontal: 18, paddingBottom: 27, flexDirection: "row", alignItems: "center", gap: 10 },
+  header: { backgroundColor: C.navy, paddingTop: 54, paddingHorizontal: 18, paddingBottom: 27, flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", gap: 10 },
   backButton: { width: 42, height: 42, borderRadius: 15, backgroundColor: "#173451", borderWidth: 1, borderColor: "#294760", alignItems: "center", justifyContent: "center" },
   back: { color: C.white, fontSize: 33, lineHeight: 36 },
   headerCenter: { flex: 1, alignItems: "center" },
@@ -142,41 +145,41 @@ const s = StyleSheet.create({
   headerMarkText: { color: C.cyan, fontSize: 25 },
   content: { paddingHorizontal: 17, paddingTop: 18, paddingBottom: 35 },
   intro: { backgroundColor: C.white, borderRadius: 24, padding: 17, borderWidth: 1, borderColor: C.line, marginBottom: 22, shadowColor: C.navy, shadowOpacity: 0.035, shadowRadius: 12, shadowOffset: { width: 0, height: 5 } },
-  introTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  introTop: { flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", gap: 12 },
   introIcon: { width: 48, height: 48, borderRadius: 17, backgroundColor: C.cyanPale, alignItems: "center", justifyContent: "center" },
   introIconText: { color: "#168DA5", fontSize: 27 },
-  introCopy: { flex: 1, alignItems: "flex-end" },
-  introTitle: { color: C.ink, fontSize: 16, fontWeight: "900", textAlign: "right" },
-  introSub: { color: C.muted, fontSize: 10, marginTop: 5, textAlign: "right", lineHeight: 17 },
-  stats: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", marginTop: 17, paddingTop: 14, borderTopWidth: 1, borderTopColor: "#EDF2F7" },
+  introCopy: { flex: 1, alignItems: rtl ? "flex-end" : "flex-start" },
+  introTitle: { color: C.ink, fontSize: 16, fontWeight: "900", textAlign: rtl ? "right" : "left" },
+  introSub: { color: C.muted, fontSize: 10, marginTop: 5, textAlign: rtl ? "right" : "left", lineHeight: 17 },
+  stats: { flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", justifyContent: "space-around", marginTop: 17, paddingTop: 14, borderTopWidth: 1, borderTopColor: "#EDF2F7" },
   stat: { flex: 1, alignItems: "center", gap: 4 },
   statNumber: { color: C.navy, fontSize: 16, fontWeight: "900" },
   statLabel: { color: C.muted, fontSize: 9, textAlign: "center" },
   statDivider: { height: 30, width: 1, backgroundColor: C.line },
-  searchHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10, paddingHorizontal: 2 },
+  searchHeading: { flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 10, paddingHorizontal: 2 },
   sectionTitle: { color: C.ink, fontSize: 17, fontWeight: "900" },
   resultCount: { color: C.muted, fontSize: 10, fontWeight: "700" },
-  searchBox: { minHeight: 52, backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.line, marginBottom: 12 },
+  searchBox: { minHeight: 52, backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 13, flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", borderWidth: 1, borderColor: C.line, marginBottom: 12 },
   searchIcon: { fontSize: 25, color: "#1AA6BD", width: 30, textAlign: "center" },
   input: { flex: 1, minHeight: 50, color: C.ink, fontSize: 12, paddingHorizontal: 8 },
   clearButton: { width: 28, height: 28, borderRadius: 10, backgroundColor: "#EEF4F8", alignItems: "center", justifyContent: "center" },
   clearText: { color: C.muted, fontSize: 20, lineHeight: 23 },
-  sourceNote: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#EAF7FC", borderRadius: 16, padding: 12, borderWidth: 1, borderColor: "#D5EDF5", marginBottom: 12 },
+  sourceNote: { flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", gap: 10, backgroundColor: "#EAF7FC", borderRadius: 16, padding: 12, borderWidth: 1, borderColor: "#D5EDF5", marginBottom: 12 },
   sourceIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: "#D1F0F7", alignItems: "center", justifyContent: "center" },
   sourceIconText: { color: "#168DA5", fontSize: 15, fontWeight: "900" },
-  sourceCopy: { flex: 1, alignItems: "flex-end" },
-  sourceTitle: { color: "#17657B", fontSize: 10, fontWeight: "900", textAlign: "right" },
-  sourceText: { color: "#527789", fontSize: 9, lineHeight: 15, marginTop: 3, textAlign: "right" },
+  sourceCopy: { flex: 1, alignItems: rtl ? "flex-end" : "flex-start" },
+  sourceTitle: { color: "#17657B", fontSize: 10, fontWeight: "900", textAlign: rtl ? "right" : "left" },
+  sourceText: { color: "#527789", fontSize: 9, lineHeight: 15, marginTop: 3, textAlign: rtl ? "right" : "left" },
   sourcePill: { backgroundColor: C.white, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 9 },
   sourcePillText: { color: "#17657B", fontSize: 9, fontWeight: "900" },
   surahList: { gap: 8 },
-  item: { backgroundColor: C.white, borderRadius: 17, paddingVertical: 11, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "#E8EEF4" },
+  item: { backgroundColor: C.white, borderRadius: 17, paddingVertical: 11, paddingHorizontal: 12, flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "#E8EEF4" },
   itemPressed: { backgroundColor: "#F0FBFD", borderColor: "#9ADFEA" },
   itemArrow: { width: 25, height: 34, alignItems: "center", justifyContent: "center" },
   arrow: { color: "#6C9AAF", fontSize: 25 },
-  copy: { flex: 1, alignItems: "flex-end", paddingRight: 2 },
-  name: { color: C.ink, fontSize: 17, fontWeight: "900", textAlign: "right" },
-  sub: { color: C.muted, fontSize: 9, marginTop: 5, textAlign: "right" },
+  copy: { flex: 1, alignItems: rtl ? "flex-end" : "flex-start", paddingRight: rtl ? 2 : undefined, paddingLeft: rtl ? undefined : 2 },
+  name: { color: C.ink, fontSize: 17, fontWeight: "900", textAlign: rtl ? "right" : "left" },
+  sub: { color: C.muted, fontSize: 9, marginTop: 5, textAlign: rtl ? "right" : "left" },
   numberFrame: { width: 43, height: 43, borderRadius: 14, backgroundColor: "#E6F7FB", alignItems: "center", justifyContent: "center", transform: [{ rotate: "45deg" }] },
   numberInner: { width: 35, height: 35, borderRadius: 11, backgroundColor: "#D4F1F7", alignItems: "center", justifyContent: "center", transform: [{ rotate: "-45deg" }] },
   numText: { color: "#137E95", fontSize: 11, fontWeight: "900" },

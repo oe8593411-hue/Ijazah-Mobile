@@ -17,7 +17,7 @@ Ijazah is a mobile-first Quran memorization, revision, recitation and Tajweed pl
 - Tajweed lessons.
 - Progress and streaks.
 - Teacher/student and Ijazah tracking.
-- Arabic/English and dark/light themes.
+- Interface in 30 languages (Arabic, Urdu and Persian read right-to-left; the other languages mirror the Arabic layout), and dark/light themes.
 
 ## AI pipeline
 1. Secure audio upload.

@@ -6,6 +6,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { SURAHS } from "../src/quran/surahs";
 import MUSHAF_PAGES from "../src/quran/mushaf-pages.json";
 import { normalizeArabic } from "../src/recitation/matching";
+import { usePreferences } from "../src/preferences";
 
 const C = {
   bg: "#1F2023", bar: "#17181B", card: "#26292F", line: "#2E3136",
@@ -73,6 +74,8 @@ function ayahAudioUrl(reciterId: string, ayahNumber: number) {
 // ---------- Screen ----------
 
 export default function Listen() {
+  const { t, rtl } = usePreferences();
+  const s = useMemo(() => makeStyles(rtl), [rtl]);
   const params = useLocalSearchParams<{ surah?: string }>();
   const surahNumber = Math.max(1, Math.min(114, Number(params.surah) || 1));
   const surahName = SURAHS.find(x => x.number === surahNumber)?.nameAr || "";
@@ -122,7 +125,7 @@ export default function Listen() {
       setAyahCount(hits.length);
       setAyahBase(corpus.ayahs.findIndex(x => x.surah === surahNumber));
       setReady(true);
-    }).catch(() => setNotice("تعذّر تحميل المصحف داخل التطبيق."));
+    }).catch(() => setNotice(t("listen.notice.mushafFailed")));
   }, [surahNumber]);
 
   // A new surah starts from the top, with nothing playing.
@@ -257,7 +260,7 @@ export default function Listen() {
     } catch {
       if (session === sessionRef.current) {
         setWantPlay(false);
-        setNotice("تعذّر تحميل تسجيل هذه الآية لهذا القارئ. جرّب قارئًا آخر أو تحقّق من الاتصال بالإنترنت.");
+        setNotice(t("listen.notice.ayahFailed"));
       }
     } finally {
       if (session === sessionRef.current) setLoading(false);
@@ -344,28 +347,28 @@ export default function Listen() {
   const fraction = status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0;
   const progress = finished ? 1 : ayahCount && cur > 0 ? Math.min(1, (cur - 1 + fraction) / ayahCount) : 0;
 
-  let statusText = `اضغط ▶ للاستماع إلى سورة ${surahName}`;
-  if (loading) statusText = `جارٍ تحميل الآية ${cur}…`;
-  else if (playing) statusText = `يُشغَّل الآن الآية ${cur} من ${ayahCount} • ${reciter.name}`;
-  else if (finished) statusText = "انتهت السورة • اضغط ▶ لإعادتها";
-  else if (cur > 0) statusText = `متوقّف عند الآية ${cur} • اضغط ▶ للمتابعة`;
+  let statusText = t("listen.status.start", { name: surahName });
+  if (loading) statusText = t("listen.status.loading", { ayah: cur });
+  else if (playing) statusText = t("listen.status.playing", { ayah: cur, total: ayahCount, reciter: reciter.name });
+  else if (finished) statusText = t("listen.status.finished");
+  else if (cur > 0) statusText = t("listen.status.paused", { ayah: cur });
 
   return (
     <View style={s.root}>
       <StatusBar style="light" />
 
       <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.backButton}><Text style={s.back}>›</Text></Pressable>
+        <Pressable onPress={() => router.back()} style={s.backButton}><Text style={s.back}>{rtl ? "›" : "‹"}</Text></Pressable>
         <View style={s.titleBlock}>
-          <Text style={s.title} numberOfLines={1}>{surahName ? `سورة ${surahName}` : "الاستماع"}</Text>
+          <Text style={s.title} numberOfLines={1}>{surahName ? t("listen.title.surah", { name: surahName }) : t("listen.title.default")}</Text>
           <Text style={s.subtitle}>حفص عن عاصم</Text>
         </View>
         <View style={s.segment}>
           <Pressable onPress={() => setHidden(false)} style={[s.segItem, !hidden && s.segActive]}>
-            <Text style={[s.segText, !hidden && s.segTextActive]}>الآيات</Text>
+            <Text style={[s.segText, !hidden && s.segTextActive]}>{t("listen.segment.ayahs")}</Text>
           </Pressable>
           <Pressable onPress={() => setHidden(true)} style={[s.segItem, hidden && s.segActive]}>
-            <Text style={[s.segText, hidden && s.segTextActive]}>مخفية</Text>
+            <Text style={[s.segText, hidden && s.segTextActive]}>{t("listen.segment.hidden")}</Text>
           </Pressable>
         </View>
       </View>
@@ -402,25 +405,25 @@ export default function Listen() {
             ))}
           </View>
         ) : (
-          <Text style={s.loading}>جارٍ تحميل المصحف…</Text>
+          <Text style={s.loading}>{t("listen.loading.mushaf")}</Text>
         )}
 
         {finished && (
           <View style={s.navRow}>
             {surahNumber > 1 && (
               <Pressable onPress={() => goSurah(surahNumber - 1)} style={s.navButton}>
-                <Text style={s.navText}>› السورة السابقة</Text>
+                <Text style={s.navText}>{t("listen.nav.previous")}</Text>
               </Pressable>
             )}
             {surahNumber < 114 && (
               <Pressable onPress={() => goSurah(surahNumber + 1)} style={s.navButton}>
-                <Text style={s.navText}>السورة التالية ‹</Text>
+                <Text style={s.navText}>{t("listen.nav.next")}</Text>
               </Pressable>
             )}
           </View>
         )}
         <Text style={s.footnote}>
-          مصدر الصوت: Al Quran Cloud CDN، ملفات الآيات. الصوت يُشغَّل بالرواية التي يوفرها تسجيل القارئ نفسه، والإتاحة تختلف حسب القارئ والآية.
+          {t("listen.footnote.source")}
         </Text>
       </ScrollView>
 
@@ -431,22 +434,22 @@ export default function Listen() {
           <View style={s.dockEnd}>
             <Pressable onPress={restart} disabled={!ready} style={[s.dockSide, !ready && s.disabled]}>
               <Text style={s.dockIcon}>↻</Text>
-              <Text style={s.dockLabel}>إعادة</Text>
+              <Text style={s.dockLabel}>{t("listen.dock.restart")}</Text>
             </Pressable>
           </View>
 
-          <Pressable onPress={togglePlay} disabled={!ready} accessibilityLabel={playing ? "إيقاف مؤقت" : "تشغيل"} style={[s.play, !ready && s.disabled]}>
+          <Pressable onPress={togglePlay} disabled={!ready} accessibilityLabel={playing ? t("listen.a11y.pause") : t("listen.a11y.play")} style={[s.play, !ready && s.disabled]}>
             {loading ? <ActivityIndicator color={C.dark} /> : <Text style={s.playIcon}>{playing ? "Ⅱ" : "▶"}</Text>}
           </Pressable>
 
           <View style={[s.dockEnd, { justifyContent: "flex-end" }]}>
             <Pressable onPress={openSurahs} style={s.dockSide}>
               <Text style={s.dockIcon}>📖</Text>
-              <Text style={s.dockLabel}>السورة</Text>
+              <Text style={s.dockLabel}>{t("listen.dock.surah")}</Text>
             </Pressable>
             <Pressable onPress={() => setHidden(v => !v)} style={s.dockSide}>
               <Text style={s.dockIcon}>{hidden ? "👁" : "🙈"}</Text>
-              <Text style={s.dockLabel}>{hidden ? "إظهار" : "إخفاء"}</Text>
+              <Text style={s.dockLabel}>{hidden ? t("listen.dock.show") : t("listen.dock.hide")}</Text>
             </Pressable>
           </View>
         </View>
@@ -468,15 +471,19 @@ function pageOfAyah(surah: number, ayah: number): number {
 
 // Divider at the start of a mushaf page, with its number.
 function PageMark({ num }: { num: number }) {
+  const { t, rtl } = usePreferences();
+  const s = useMemo(() => makeStyles(rtl), [rtl]);
   return (
     <View style={s.pageMark}>
-      <Text style={s.pageNum}>{`صفحة ${num}`}</Text>
+      <Text style={s.pageNum}>{t("listen.page.number", { num })}</Text>
     </View>
   );
 }
 
 // The ayah number inside a gold ring, the way the mushaf marks the end of a verse.
 function AyahMark({ num, active }: { num: string; active: boolean }) {
+  const { rtl } = usePreferences();
+  const s = useMemo(() => makeStyles(rtl), [rtl]);
   return (
     <View style={[s.ayahMark, active && s.ayahMarkActive]}>
       <View style={s.ayahRing}>
@@ -486,23 +493,23 @@ function AyahMark({ num, active }: { num: string; active: boolean }) {
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (rtl: boolean) => StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
-  topBar: { paddingTop: Platform.OS === "web" ? 8 : 52, paddingHorizontal: 12, paddingBottom: 6, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.bar },
+  topBar: { paddingTop: Platform.OS === "web" ? 8 : 52, paddingHorizontal: 12, paddingBottom: 6, flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", gap: 8, backgroundColor: C.bar },
   backButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   back: { color: C.gold, fontSize: 34, lineHeight: 36 },
-  titleBlock: { flex: 1, alignItems: "flex-start" },
+  titleBlock: { flex: 1, alignItems: rtl ? "flex-start" : "flex-end" },
   title: { color: C.ink, fontSize: 17, fontWeight: "700" },
   subtitle: { color: C.muted, fontSize: 11, marginTop: 2 },
-  segment: { flexDirection: "row", backgroundColor: C.card, borderRadius: 20, padding: 3, borderWidth: 1, borderColor: C.line },
+  segment: { flexDirection: rtl ? "row" : "row-reverse", backgroundColor: C.card, borderRadius: 20, padding: 3, borderWidth: 1, borderColor: C.line },
   segItem: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
   segActive: { backgroundColor: C.gold },
   segText: { color: C.muted, fontSize: 12, fontWeight: "600" },
   segTextActive: { color: C.dark },
   progressTrack: { height: 3, backgroundColor: C.line },
-  progressFill: { height: 3, backgroundColor: C.gold },
+  progressFill: { height: 3, backgroundColor: C.gold, alignSelf: rtl ? "flex-start" : "flex-end" },
   readerBar: { flexGrow: 0, backgroundColor: C.bar, borderBottomWidth: 1, borderBottomColor: C.line },
-  readerChips: { paddingHorizontal: 12, paddingVertical: 8, gap: 8, flexDirection: "row" },
+  readerChips: { paddingHorizontal: 12, paddingVertical: 8, gap: 8, flexDirection: rtl ? "row" : "row-reverse" },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
   chipOn: { backgroundColor: C.gold, borderColor: C.gold },
   chipText: { color: C.muted, fontSize: 12, fontWeight: "600" },
@@ -524,16 +531,16 @@ const s = StyleSheet.create({
   header: { width: "100%", marginBottom: 14 },
   basmala: { width: "100%", color: C.ink, fontFamily: QURAN_FONT, fontSize: 30, lineHeight: 46, textAlign: "center", writingDirection: "rtl", marginBottom: 14 },
   loading: { textAlign: "center", color: C.muted, marginTop: 40 },
-  navRow: { flexDirection: "row", gap: 8, marginTop: 24, width: "100%", maxWidth: COLUMN_MAX },
+  navRow: { flexDirection: rtl ? "row" : "row-reverse", gap: 8, marginTop: 24, width: "100%", maxWidth: COLUMN_MAX },
   navButton: { flex: 1, backgroundColor: C.bar, borderRadius: 14, paddingVertical: 12, alignItems: "center", borderWidth: 1, borderColor: C.gold },
   navText: { color: C.gold, fontWeight: "700", fontSize: 13 },
   footnote: { color: C.muted, fontSize: 10, lineHeight: 17, textAlign: "center", marginTop: 20, maxWidth: COLUMN_MAX },
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 10, paddingBottom: 28, paddingHorizontal: 18, backgroundColor: C.bar, borderTopWidth: 1, borderTopColor: C.line },
   notice: { textAlign: "center", color: C.gold, fontSize: 11, lineHeight: 17, marginBottom: 6 },
   status: { textAlign: "center", fontWeight: "600", color: C.ink, fontSize: 13 },
-  dock: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, backgroundColor: C.card, borderRadius: 40, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: C.line },
+  dock: { flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", justifyContent: "space-between", marginTop: 12, backgroundColor: C.card, borderRadius: 40, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: C.line },
   dockSide: { alignItems: "center", gap: 2, paddingHorizontal: 6 },
-  dockEnd: { flex: 1, flexDirection: "row", alignItems: "center" },
+  dockEnd: { flex: 1, flexDirection: rtl ? "row" : "row-reverse", alignItems: "center" },
   dockIcon: { fontSize: 20, color: C.ink },
   dockLabel: { color: C.muted, fontSize: 11, fontWeight: "600" },
   play: { width: 84, height: 84, borderRadius: 42, backgroundColor: C.gold, alignItems: "center", justifyContent: "center", shadowColor: C.gold, shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 7 },

@@ -6,6 +6,7 @@ import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, 
 import { SURAHS } from "../src/quran/surahs";
 import MUSHAF_PAGES from "../src/quran/mushaf-pages.json";
 import { normalizeArabic, type WordState, readResults, type Track, emptyTrack, type Speech, startSpeech, takeSpeech, endSpeech } from "../src/recitation/matching";
+import { usePreferences } from "../src/preferences";
 
 const C = {
   bg: "#1F2023", bar: "#17181B", card: "#26292F", line: "#2E3136",
@@ -55,6 +56,8 @@ const BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّ
 // ---------- Screen ----------
 
 export default function Recite() {
+  const { t, rtl } = usePreferences();
+  const s = useMemo(() => makeStyles(rtl), [rtl]);
   const params = useLocalSearchParams<{ surah?: string; ayah?: string; scope?: string }>();
   const surahNumber = Math.max(1, Math.min(114, Number(params.surah) || 1));
   const startAyah = Math.max(1, Number(params.ayah) || 1);
@@ -104,7 +107,7 @@ export default function Recite() {
         setReferenceText(hits.map(x => x.text + ` ﴿${x.ayah}﴾`).join(" "));
         setReady(true);
       }
-    }).catch(() => setNotice("تعذّر تحميل المصحف داخل التطبيق."));
+    }).catch(() => setNotice(t("recite.notice.loadFailed")));
     setFinished(false);
     setView(null);
     clearReading();
@@ -253,7 +256,7 @@ export default function Recite() {
   // One word of the verses (or of the header), colored by what the reader has said so far.
   const renderWord = (i: number) => {
     const info = wordInfo[i];
-    if (info.marker) return <AyahMark key={i} num={info.num} />;
+    if (info.marker) return <AyahMark key={i} num={info.num} s={s} />;
     const result = byToken[i];
     const isCursor = i === cursorToken && recording && !hidden;
     const style: any[] = [s.word];
@@ -274,7 +277,7 @@ export default function Recite() {
     const g = globalThis as any;
     const Cls = g.SpeechRecognition || g.webkitSpeechRecognition;
     if (!Cls) {
-      setNotice("التسميع يسجّل صوتك، لكن عرض الكلمات أثناء القراءة متاح حاليًا في متصفح Chrome.");
+      setNotice(t("recite.notice.chromeOnly"));
       return;
     }
     listeningRef.current = true;
@@ -304,7 +307,7 @@ export default function Recite() {
         r.onerror = (e: any) => {
           if (e?.error === "not-allowed" || e?.error === "service-not-allowed") {
             listeningRef.current = false;
-            setNotice("تعذّر التعرّف على الصوت. تأكد من إذن الميكروفون.");
+            setNotice(t("recite.notice.micDenied"));
           }
         };
         r.onend = () => {
@@ -323,7 +326,7 @@ export default function Recite() {
           idleRestartsRef.current += 1;
           if (idleRestartsRef.current > 20) {
             listeningRef.current = false;
-            setNotice("توقّف التعرّف على الصوت. اضغط الميكروفون تاني.");
+            setNotice(t("recite.notice.stopped"));
             return;
           }
           setTimeout(() => { if (listeningRef.current && !openRef.current) launch(); }, 100);
@@ -334,7 +337,7 @@ export default function Recite() {
         openRef.current = false;
         sessionRef.current = null;
         listeningRef.current = false;
-        setNotice("تعذّر تشغيل التعرّف على الصوت في هذا المتصفح.");
+        setNotice(t("recite.notice.startFailed"));
       }
     };
     // If the previous session has not ended yet, its onend starts the next one.
@@ -357,7 +360,7 @@ export default function Recite() {
         return;
       }
       const perm = await requestRecordingPermissionsAsync();
-      if (!perm.granted) { setNotice("اسمح بالميكروفون عشان تبدأ التسميع."); return; }
+      if (!perm.granted) { setNotice(t("recite.notice.allowMic")); return; }
       // A paused recitation picks up where it stopped; a finished one starts over.
       if (trackRef.current.cursor >= expectedRef.current.length) clearReading();
       setFinished(false);
@@ -369,7 +372,7 @@ export default function Recite() {
       recorder.record();
       startListening();
     } catch {
-      setNotice("تعذّر بدء التسميع. تأكد من إذن الميكروفون وحاول مرة أخرى.");
+      setNotice(t("recite.notice.startError"));
     }
   }
 
@@ -401,27 +404,27 @@ export default function Recite() {
   const timer = String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
   const restartDisabled = recording || (!finished && !(view && view.cursor > 0));
 
-  let status = startAyah > 1 ? `ابدأ من الآية ${startAyah} • اضغط الميكروفون` : "اضغط الميكروفون وابدأ التسميع";
+  let status = startAyah > 1 ? t("recite.status.startAyah", { ayah: startAyah }) : t("recite.status.idle");
   const done = readable.length > 0 && trackRef.current.cursor >= readable.length;
-  if (recording) status = `● ${timer} • جارٍ الاستماع… اضغط للإيقاف المؤقت`;
-  else if (finished) status = done ? "انتهى التسميع" : "متوقّف مؤقتًا • اضغط الميكروفون للمتابعة";
+  if (recording) status = t("recite.status.listening", { timer });
+  else if (finished) status = done ? t("recite.status.done") : t("recite.status.paused");
 
   return (
     <View style={s.root}>
       <StatusBar style="light" />
 
       <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.backButton}><Text style={s.back}>›</Text></Pressable>
+        <Pressable onPress={() => router.back()} style={s.backButton}><Text style={s.back}>{rtl ? "›" : "‹"}</Text></Pressable>
         <View style={s.titleBlock}>
-          <Text style={s.title} numberOfLines={1}>{surahName ? `سورة ${surahName}` : "التسميع"}</Text>
+          <Text style={s.title} numberOfLines={1}>{surahName ? t("recite.title.surah", { surah: surahName }) : t("recite.title.default")}</Text>
           <Text style={s.subtitle}>حفص عن عاصم</Text>
         </View>
         <View style={s.segment}>
           <Pressable onPress={() => setHidden(false)} style={[s.segItem, !hidden && s.segActive]}>
-            <Text style={[s.segText, !hidden && s.segTextActive]}>الآيات</Text>
+            <Text style={[s.segText, !hidden && s.segTextActive]}>{t("recite.view.verses")}</Text>
           </Pressable>
           <Pressable onPress={() => setHidden(true)} style={[s.segItem, hidden && s.segActive]}>
-            <Text style={[s.segText, hidden && s.segTextActive]}>مخفية</Text>
+            <Text style={[s.segText, hidden && s.segTextActive]}>{t("recite.view.hidden")}</Text>
           </Pressable>
         </View>
       </View>
@@ -439,7 +442,7 @@ export default function Recite() {
             ))}
             {lines.map((line, li) => (
               <View key={li}>
-                {pageAt[li] !== undefined && <PageMark num={pageAt[li]} />}
+                {pageAt[li] !== undefined && <PageMark num={pageAt[li]} s={s} />}
                 <View style={[s.line, stretched.centred.has(li) ? { justifyContent: "center" } : null]}>
                   {line.map(renderWord)}
                 </View>
@@ -447,38 +450,40 @@ export default function Recite() {
             ))}
           </View>
         ) : (
-          <Text style={s.loading}>جارٍ تحميل المصحف…</Text>
+          <Text style={s.loading}>{t("recite.loading")}</Text>
         )}
 
         {finished && (
           <View style={s.summary}>
-            <Text style={s.summaryTitle}>ملخص التسميع</Text>
+            <Text style={s.summaryTitle}>{t("recite.summary.title")}</Text>
             <View style={s.statsRow}>
-              <Stat label="صحيحة" value={counts.ok} color={C.ok} />
-              <Stat label="خطأ محتمل" value={counts.bad} color={C.bad} />
-              <Stat label="غير متأكد" value={counts.unsure} color={C.unsure} />
-              <Stat label="متخطّاة" value={counts.skipped} color={C.skipped} />
-              <Stat label="لم تُقرأ" value={notReached} color={C.muted} />
+              <Stat label={t("recite.stat.ok")} value={counts.ok} color={C.ok} s={s} />
+              <Stat label={t("recite.result.bad")} value={counts.bad} color={C.bad} s={s} />
+              <Stat label={t("recite.result.unsure")} value={counts.unsure} color={C.unsure} s={s} />
+              <Stat label={t("recite.result.skipped")} value={counts.skipped} color={C.skipped} s={s} />
+              <Stat label={t("recite.stat.notReached")} value={notReached} color={C.muted} s={s} />
             </View>
-            {needReview.length > 0 && <Text style={s.reviewTitle}>كلمات تحتاج مراجعة</Text>}
+            {needReview.length > 0 && <Text style={s.reviewTitle}>{t("recite.review.title")}</Text>}
             {needReview.map((i) => {
               const r = byToken[i];
-              const label = r.state === "skipped" ? "متخطّاة" : "خطأ محتمل";
-              const heardPart = r.state === "bad" && r.heard ? `  — سمعنا «${r.heard}»` : "";
-              return <Text key={i} style={s.reviewRow}>{label}: {wordInfo[i].text}{heardPart}</Text>;
+              const word = wordInfo[i].text;
+              const text = r.state === "skipped" ? t("recite.review.skipped", { word })
+                : r.state === "bad" && r.heard ? t("recite.review.heard", { word, heard: r.heard })
+                : t("recite.review.bad", { word });
+              return <Text key={i} style={s.reviewRow}>{text}</Text>;
             })}
             <Text style={s.disclaimer}>
-              الأحمر خطأ محتمل، والرمادي غير متأكد ولا يُحسب خطأ. هذا تعرّف تقريبي على الكلمات، وليس حكمًا على التجويد. راجع مع معلّمك للتأكد.
+              {t("recite.disclaimer")}
             </Text>
             <View style={s.navRow}>
               {surahNumber > 1 && (
                 <Pressable onPress={() => goSurah(surahNumber - 1)} style={s.navButton}>
-                  <Text style={s.navText}>› السورة السابقة</Text>
+                  <Text style={s.navText}>{t("recite.nav.previous")}</Text>
                 </Pressable>
               )}
               {surahNumber < 114 && (
                 <Pressable onPress={() => goSurah(surahNumber + 1)} style={s.navButton}>
-                  <Text style={s.navText}>السورة التالية ‹</Text>
+                  <Text style={s.navText}>{t("recite.nav.next")}</Text>
                 </Pressable>
               )}
             </View>
@@ -490,10 +495,10 @@ export default function Recite() {
         {!!notice && <Text style={s.notice}>{notice}</Text>}
         <Text style={s.status}>{status}</Text>
         <View style={s.dock}>
-          <View style={s.dockEnd}>
+          <View style={[s.dockEnd, { justifyContent: rtl ? "flex-start" : "flex-end" }]}>
             <Pressable onPress={restart} disabled={restartDisabled} style={[s.dockSide, restartDisabled && s.disabled]}>
               <Text style={s.dockIcon}>↻</Text>
-              <Text style={s.dockLabel}>إعادة</Text>
+              <Text style={s.dockLabel}>{t("recite.dock.restart")}</Text>
             </Pressable>
           </View>
 
@@ -501,14 +506,14 @@ export default function Recite() {
             {recording ? <View style={s.stopSquare} /> : <Text style={s.micIcon}>🎙️</Text>}
           </Pressable>
 
-          <View style={[s.dockEnd, { justifyContent: "flex-end" }]}>
+          <View style={[s.dockEnd, { justifyContent: rtl ? "flex-end" : "flex-start" }]}>
             <Pressable onPress={openSurahs} disabled={recording} style={[s.dockSide, recording && s.disabled]}>
               <Text style={s.dockIcon}>📖</Text>
-              <Text style={s.dockLabel}>السورة</Text>
+              <Text style={s.dockLabel}>{t("recite.dock.surah")}</Text>
             </Pressable>
             <Pressable onPress={() => setHidden(v => !v)} style={s.dockSide}>
               <Text style={s.dockIcon}>{hidden ? "👁" : "🙈"}</Text>
-              <Text style={s.dockLabel}>{hidden ? "إظهار" : "إخفاء"}</Text>
+              <Text style={s.dockLabel}>{hidden ? t("recite.dock.show") : t("recite.dock.hide")}</Text>
             </Pressable>
           </View>
         </View>
@@ -530,15 +535,16 @@ function pageOfAyah(surah: number, ayah: number): number {
 }
 
 // Divider at the start of a mushaf page, with its number.
-function PageMark({ num }: { num: number }) {
+function PageMark({ num, s }: { num: number; s: Styles }) {
+  const { t } = usePreferences();
   return (
     <View style={s.pageMark}>
-      <Text style={s.pageNum}>{`صفحة ${num}`}</Text>
+      <Text style={s.pageNum}>{t("recite.page.number", { num })}</Text>
     </View>
   );
 }
 
-function AyahMark({ num }: { num: string }) {
+function AyahMark({ num, s }: { num: string; s: Styles }) {
   return (
     <View style={s.ayahMark}>
       <View style={s.ayahRing}>
@@ -548,7 +554,7 @@ function AyahMark({ num }: { num: string }) {
   );
 }
 
-function Stat({ label, value, color }: { label: string; value: number; color: string }) {
+function Stat({ label, value, color, s }: { label: string; value: number; color: string; s: Styles }) {
   return (
     <View style={s.stat}>
       <Text style={[s.statValue, { color }]}>{value}</Text>
@@ -557,21 +563,21 @@ function Stat({ label, value, color }: { label: string; value: number; color: st
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (rtl: boolean) => StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
-  topBar: { paddingTop: Platform.OS === "web" ? 8 : 52, paddingHorizontal: 12, paddingBottom: 6, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.bar },
+  topBar: { paddingTop: Platform.OS === "web" ? 8 : 52, paddingHorizontal: 12, paddingBottom: 6, flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", gap: 8, backgroundColor: C.bar },
   backButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   back: { color: C.gold, fontSize: 34, lineHeight: 36 },
-  titleBlock: { flex: 1, alignItems: "flex-start" },
+  titleBlock: { flex: 1, alignItems: rtl ? "flex-start" : "flex-end" },
   title: { color: C.ink, fontSize: 17, fontWeight: "700" },
   subtitle: { color: C.muted, fontSize: 11, marginTop: 2 },
-  segment: { flexDirection: "row", backgroundColor: C.card, borderRadius: 20, padding: 3, borderWidth: 1, borderColor: C.line },
+  segment: { flexDirection: rtl ? "row" : "row-reverse", backgroundColor: C.card, borderRadius: 20, padding: 3, borderWidth: 1, borderColor: C.line },
   segItem: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
   segActive: { backgroundColor: C.gold },
   segText: { color: C.muted, fontSize: 12, fontWeight: "600" },
   segTextActive: { color: C.dark },
   progressTrack: { height: 3, backgroundColor: C.line },
-  progressFill: { height: 3, backgroundColor: C.gold },
+  progressFill: { height: 3, backgroundColor: C.gold, alignSelf: rtl ? "flex-start" : "flex-end" },
   body: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 250, alignItems: "center" },
   column: { width: "100%", maxWidth: COLUMN_MAX },
@@ -588,23 +594,23 @@ const s = StyleSheet.create({
   cursor: { backgroundColor: C.cursor, borderRadius: 6 },
   loading: { textAlign: "center", color: C.muted, marginTop: 40 },
   summary: { width: "100%", maxWidth: COLUMN_MAX, backgroundColor: C.card, borderRadius: 20, padding: 18, marginTop: 24, borderWidth: 1, borderColor: C.line },
-  summaryTitle: { color: C.gold, fontSize: 16, fontWeight: "800", textAlign: "right" },
-  statsRow: { flexDirection: "row", gap: 8, marginTop: 12 },
+  summaryTitle: { color: C.gold, fontSize: 16, fontWeight: "800", textAlign: rtl ? "right" : "left" },
+  statsRow: { flexDirection: rtl ? "row" : "row-reverse", gap: 8, marginTop: 12 },
   stat: { flex: 1, backgroundColor: C.bar, borderRadius: 14, paddingVertical: 10, alignItems: "center" },
   statValue: { fontSize: 18, fontWeight: "800" },
   statLabel: { color: C.muted, fontSize: 10, marginTop: 3 },
-  reviewTitle: { color: C.ink, fontWeight: "700", fontSize: 13, textAlign: "right", marginTop: 16 },
-  reviewRow: { color: C.skipped, fontSize: 13, lineHeight: 22, textAlign: "right", marginTop: 4 },
-  disclaimer: { color: C.muted, fontSize: 10, lineHeight: 17, textAlign: "right", marginTop: 14 },
-  navRow: { flexDirection: "row", gap: 8, marginTop: 16 },
+  reviewTitle: { color: C.ink, fontWeight: "700", fontSize: 13, textAlign: rtl ? "right" : "left", marginTop: 16 },
+  reviewRow: { color: C.skipped, fontSize: 13, lineHeight: 22, textAlign: rtl ? "right" : "left", marginTop: 4 },
+  disclaimer: { color: C.muted, fontSize: 10, lineHeight: 17, textAlign: rtl ? "right" : "left", marginTop: 14 },
+  navRow: { flexDirection: rtl ? "row" : "row-reverse", gap: 8, marginTop: 16 },
   navButton: { flex: 1, backgroundColor: C.bar, borderRadius: 14, paddingVertical: 12, alignItems: "center", borderWidth: 1, borderColor: C.gold },
   navText: { color: C.gold, fontWeight: "700", fontSize: 13 },
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 10, paddingBottom: 28, paddingHorizontal: 18, backgroundColor: C.bar, borderTopWidth: 1, borderTopColor: C.line },
   notice: { textAlign: "center", color: C.gold, fontSize: 11, lineHeight: 17, marginBottom: 6 },
   status: { textAlign: "center", fontWeight: "600", color: C.ink, fontSize: 13 },
-  dock: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, backgroundColor: C.card, borderRadius: 40, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: C.line },
+  dock: { flexDirection: rtl ? "row" : "row-reverse", alignItems: "center", justifyContent: "space-between", marginTop: 12, backgroundColor: C.card, borderRadius: 40, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: C.line },
   dockSide: { alignItems: "center", gap: 2, paddingHorizontal: 6 },
-  dockEnd: { flex: 1, flexDirection: "row", alignItems: "center" },
+  dockEnd: { flex: 1, flexDirection: rtl ? "row" : "row-reverse", alignItems: "center" },
   dockIcon: { fontSize: 20, color: C.ink },
   dockLabel: { color: C.muted, fontSize: 11, fontWeight: "600" },
   mic: { width: 84, height: 84, borderRadius: 42, backgroundColor: C.gold, alignItems: "center", justifyContent: "center", shadowColor: C.gold, shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 7 },
@@ -613,3 +619,5 @@ const s = StyleSheet.create({
   micIcon: { fontSize: 34 },
   stopSquare: { width: 26, height: 26, borderRadius: 6, backgroundColor: "#FFFFFF" },
 });
+
+type Styles = ReturnType<typeof makeStyles>;

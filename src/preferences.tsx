@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { getLocales } from "expo-localization";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { translate, type MessageVars } from "./i18n/translate";
 
 export const APP_LANGUAGES = [
   { code: "ar", name: "العربية", native: "العربية", rtl: true },
@@ -40,6 +41,8 @@ type Preferences = {
   setLanguage: (value: string) => void;
   dark: boolean;
   setDark: (value: boolean) => void;
+  rtl: boolean;
+  t: (key: string, vars?: MessageVars) => string;
 };
 const PreferencesContext = createContext<Preferences | null>(null);
 
@@ -89,7 +92,15 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     setDarkState(value);
     void writeStored("ijazah-dark-mode", String(value));
   };
-  const value = useMemo(() => ({ language, setLanguage, dark, setDark }), [language, dark]);
+  const rtl = APP_LANGUAGES.find((item) => item.code === language)?.rtl ?? false;
+  const value = useMemo(() => ({
+    language,
+    setLanguage,
+    dark,
+    setDark,
+    rtl,
+    t: (key: string, vars?: MessageVars) => translate(language, key, vars),
+  }), [language, dark, rtl]);
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
 }
 export function usePreferences() {
