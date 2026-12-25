@@ -2,7 +2,7 @@ name: Ijazah Web Validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, automation/daily-development-2026-12-19]
   pull_request:
     branches: [main]
 
