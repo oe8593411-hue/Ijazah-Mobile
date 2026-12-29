@@ -9,7 +9,7 @@ on:
       - "package-lock.json"
       - ".github/workflows/security-audit.yml"
   push:
-    branches: [main, automation/security-audit-hardening-2026-12-26]
+    branches: [main, automation/security-audit-hardening-2026-12-26, 'automation/daily-development*']
     paths:
       - "package.json"
       - "package-lock.json"
